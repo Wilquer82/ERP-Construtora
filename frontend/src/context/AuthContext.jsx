@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import api from '../api.js';
 
 const AuthContext = createContext(null);
@@ -25,22 +25,57 @@ function salvarSessao(data) {
 }
 
 export function AuthProvider({ children }) {
+  const demoAccessEnabled = import.meta.env.VITE_DEMO_ACCESS !== 'false';
   const [user, setUser] = useState(lerUsuarioSalvo);
-  const [carregandoSessao, setCarregandoSessao] = useState(Boolean(localStorage.getItem('token')));
+  const [demoError, setDemoError] = useState('');
+  const [carregandoSessao, setCarregandoSessao] = useState(
+    Boolean(localStorage.getItem('token')) || (demoAccessEnabled && !localStorage.getItem('token'))
+  );
+  const validacaoIniciada = useRef(false);
+
+  const loginDemo = async () => {
+    setDemoError('');
+    let data;
+    try {
+      ({ data } = await api.post('/auth/demo'));
+    } catch (error) {
+      setDemoError(error.response?.data?.error || 'Não foi possível iniciar a demonstração.');
+      throw error;
+    }
+    if (!data || !data.token || !data.user) {
+      const error = new Error('Resposta inválida do servidor ao iniciar a demonstração.');
+      setDemoError(error.message);
+      throw error;
+    }
+    salvarSessao(data);
+    setUser(data.user);
+    return data.user;
+  };
 
   useEffect(() => {
-    if (!localStorage.getItem('token')) return;
-    api.get('/auth/me')
-      .then(({ data }) => {
+    if (validacaoIniciada.current) return;
+    validacaoIniciada.current = true;
+
+    const iniciarSessao = async () => {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        if (demoAccessEnabled) await loginDemo().catch(() => {});
+        return;
+      }
+
+      try {
+        const { data } = await api.get('/auth/me');
         setUser(data.user || null);
         if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
-      })
-      .catch(() => {
+      } catch {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         setUser(null);
-      })
-      .finally(() => setCarregandoSessao(false));
+        if (demoAccessEnabled) await loginDemo().catch(() => {});
+      }
+    };
+
+    iniciarSessao().finally(() => setCarregandoSessao(false));
   }, []);
 
   const login = async (email, senha) => {
@@ -71,7 +106,7 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     try {
-      await api.post('/auth/logout');
+      if (!user?.demo) await api.post('/auth/logout');
     } finally {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
@@ -83,7 +118,9 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       user,
       carregandoSessao,
+      demoError,
       login,
+      loginDemo,
       trocarSenha,
       solicitarRedefinicao,
       redefinirSenha,

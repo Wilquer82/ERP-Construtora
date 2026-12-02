@@ -3,7 +3,7 @@ import { useNavigate, Navigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Login() {
-  const { user, login } = useAuth();
+  const { user, login, loginDemo } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
@@ -11,7 +11,7 @@ export default function Login() {
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
 
-  if (user) return <Navigate to="/" replace />;
+  if (user || import.meta.env.VITE_DEMO_ACCESS !== 'false') return <Navigate to="/" replace />;
 
   const entrar = async (e) => {
     e.preventDefault();
@@ -21,6 +21,19 @@ export default function Login() {
       navigate(usuario?.trocarSenha ? '/trocar-senha' : '/');
     } catch (err) {
       setErro(err.response?.data?.error || err.message || 'Erro ao entrar. Verifique o backend.');
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const entrarDemonstracao = async () => {
+    setErro('');
+    setCarregando(true);
+    try {
+      await loginDemo();
+      navigate('/');
+    } catch (err) {
+      setErro(err.response?.data?.error || err.message || 'Nao foi possivel iniciar a demonstracao.');
     } finally {
       setCarregando(false);
     }
@@ -45,6 +58,20 @@ export default function Login() {
             {carregando ? 'Entrando...' : 'Entrar'}
           </button>
         </form>
+        {import.meta.env.VITE_DEMO_ACCESS === 'true' && (
+          <div>
+            <button
+              type="button"
+              className="btn btn-linha"
+              style={{ width: '100%', marginTop: 16 }}
+              onClick={entrarDemonstracao}
+              disabled={carregando}
+            >
+              {carregando ? 'Abrindo demonstracao...' : 'Entrar na demonstracao'}
+            </button>
+            <p className="sub">Acesso de visitante somente para leitura.</p>
+          </div>
+        )}
         {location.state?.mensagem && <div className="sucesso">{location.state.mensagem}</div>}
         <p className="sub"><Link to="/esqueci-senha">Esqueci minha senha</Link></p>
       </div>

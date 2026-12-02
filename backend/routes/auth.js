@@ -2,7 +2,10 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import { createHash } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
+import mongoose from 'mongoose';
 import User from '../models/User.js';
+import Obra from '../models/Obra.js';
+import Empresa from '../models/Empresa.js';
 import PasswordReset from '../models/PasswordReset.js';
 import { protect } from '../middleware/auth.js';
 import { isValidEmail, passwordError } from '../utils/security.js';
@@ -70,6 +73,46 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
+router.post('/demo', async (req, res, next) => {
+  try {
+    if (process.env.DEMO_ACCESS_ENABLED !== 'true') {
+      return res.status(404).json({ error: 'Acesso de demonstracao desativado' });
+    }
+
+    const empresa = await Empresa.findOne({ slug: 'demo', ativo: true }).select('_id');
+    if (!empresa) {
+      return res.status(503).json({ error: 'Empresa demonstrativa indisponivel' });
+    }
+
+    const obras = await Obra.find({ empresa: empresa._id }).select('_id').lean();
+    const userId = new mongoose.Types.ObjectId().toString();
+    const token = jwt.sign({
+      id: userId,
+      nome: 'Visitante da demonstracao',
+      role: 'usuario',
+      empresa: String(empresa._id),
+      obras: obras.map((obra) => String(obra._id)),
+      demo: true
+    }, process.env.JWT_SECRET, {
+      expiresIn: '2h',
+      issuer: 'erp-construtora-demo'
+    });
+
+    return res.json({
+      token,
+      user: {
+        id: userId,
+        nome: 'Visitante da demonstracao',
+        email: '',
+        role: 'usuario',
+        demo: true
+      }
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/esqueci-senha', forgotIpLimiter, resetRequestLimiter, async (req, res, next) => {
   try {
     const email = typeof req.body?.email === 'string'
@@ -127,6 +170,8 @@ router.post('/reset-senha', async (req, res, next) => {
 // GET /api/auth/me
 router.get('/me', protect, async (req, res, next) => {
   try {
+    if (req.user.demo) return res.json({ user: req.user });
+
     const user = await User.findById(req.user.id).select('-senha');
     if (!user) return res.status(404).json({ error: 'Usuario nao encontrado' });
     return res.json({ user });
@@ -138,6 +183,8 @@ router.get('/me', protect, async (req, res, next) => {
 // POST /api/auth/logout
 router.post('/logout', protect, async (req, res, next) => {
   try {
+    if (req.user.demo) return res.json({ message: 'Sessao demonstrativa encerrada' });
+
     await User.findByIdAndUpdate(req.user.id, { $inc: { tokenVersion: 1 } });
     return res.json({ message: 'Sessao encerrada' });
   } catch (err) {

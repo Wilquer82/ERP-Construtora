@@ -1,7 +1,9 @@
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Empresa from '../models/Empresa.js';
 import { runWithTenant } from './tenantContext.js';
+import { demoReadOnly } from './demoReadOnly.js';
 
 // Protege rotas: exige token JWT no header Authorization: Bearer <token>
 export async function protect(req, res, next) {
@@ -18,6 +20,43 @@ export async function protect(req, res, next) {
   }
   if (!decoded || typeof decoded !== 'object' || typeof decoded.id !== 'string') {
     return res.status(401).json({ error: 'Token invalido ou expirado' });
+  }
+
+  if (decoded.demo === true) {
+    if (
+      decoded.iss !== 'erp-construtora-demo'
+      || decoded.role !== 'usuario'
+      || !mongoose.isValidObjectId(decoded.id)
+      || !mongoose.isValidObjectId(decoded.empresa)
+      || !Array.isArray(decoded.obras)
+      || decoded.obras.some((obraId) => !mongoose.isValidObjectId(obraId))
+    ) {
+      return res.status(401).json({ error: 'Token de demonstracao invalido' });
+    }
+
+    const empresa = await Empresa.findOne({
+      _id: decoded.empresa,
+      slug: 'demo',
+      ativo: true
+    }).select('_id nome ativo');
+    if (!empresa) return res.status(401).json({ error: 'Empresa demonstrativa indisponivel' });
+
+    req.empresa = empresa;
+    req.user = {
+      id: decoded.id,
+      nome: 'Visitante da demonstracao',
+      email: '',
+      role: 'usuario',
+      empresa: String(empresa._id),
+      superAdmin: false,
+      obras: decoded.obras,
+      demo: true
+    };
+
+    return runWithTenant({
+      empresaId: String(empresa._id),
+      bypass: false
+    }, () => demoReadOnly(req, res, next));
   }
 
    const user = await User.findById(decoded.id).select('_id nome email role ativo superAdmin trocarSenha tokenVersion empresa obras');

@@ -93,10 +93,12 @@ export default function Layout() {
             <div className="nome">{user?.nome || 'Usuário'}</div>
             <div className="email">{user?.email}</div>
           </div>
-          <button type="button" className="logout-button" onClick={sair} aria-label="Sair do sistema">
-            <Icone nome="sair" />
-            <span className="txt">Sair</span>
-          </button>
+          {!user?.demo && (
+            <button type="button" className="logout-button" onClick={sair} aria-label="Sair do sistema">
+              <Icone nome="sair" />
+              <span className="txt">Sair</span>
+            </button>
+          )}
         </div>
       </aside>
       <main className="conteudo">

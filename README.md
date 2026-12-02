@@ -46,9 +46,25 @@ npm install
 npm run dev
 ```
 
-Abra **http://localhost:5173** e faça login.
+Abra **http://localhost:5173**; com o modo de demonstração habilitado, o app inicia
+automaticamente como visitante.
 
 > O Vite já tem proxy configurado: chamadas a `/api/*` no frontend são redirecionadas automaticamente para `http://localhost:5000`.
+
+### Acesso público de demonstração (opcional)
+
+O frontend oculta o login e tenta abrir a sessão de visitante automaticamente por
+padrão. No backend, habilite `DEMO_ACCESS_ENABLED=true`; a sessão dura duas horas e só
+permite leitura da empresa com slug `demo`. Não há senha pública compartilhada.
+
+Habilite isso somente se o tenant `demo` contiver exclusivamente dados sintéticos e
+estiver isolado dos tenants reais; prefira um deploy e banco de demonstração separados.
+O backend rejeita gravações nessa sessão e mantém as rotas normais autenticadas. Não
+aponte o tenant `demo` para dados reais.
+
+O formulário e as rotas de login normal continuam no código. Para reexibi-lo depois,
+defina `VITE_DEMO_ACCESS=false` no ambiente do frontend e faça um novo build; defina
+também `DEMO_ACCESS_ENABLED=false` no backend se quiser desativar o acesso visitante.
 
 ## Estrutura
 

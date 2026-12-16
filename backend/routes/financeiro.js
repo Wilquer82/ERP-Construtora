@@ -6,6 +6,7 @@ import MovimentoBancario from '../models/MovimentoBancario.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
 import { recalcularObra } from '../utils/calculoObra.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -33,7 +34,7 @@ router.get('/', async (req, res, next) => {
       const inicio = req.query.inicio ? new Date(req.query.inicio) : null;
       const fim = req.query.fim ? new Date(req.query.fim) : null;
       if ((inicio && Number.isNaN(inicio.getTime())) || (fim && Number.isNaN(fim.getTime()))) {
-        return res.status(400).json({ error: 'Periodo financeiro invalido' });
+        return requisicaoInvalida(res, 'Periodo financeiro invalido');
       }
       if (inicio) inicio.setUTCHours(0, 0, 0, 0);
       if (fim) fim.setUTCHours(23, 59, 59, 999);
@@ -56,7 +57,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const doc = await Lancamento.findById(req.params.id).populate('obra cliente');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -65,7 +66,7 @@ router.post('/', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['tipo', 'descricao', 'categoria', 'valor', 'dataVencimento', 'obra', 'cliente', 'fornecedor', 'formaPagamento', 'observacoes']);
     if (req.body.status === 'pago' || req.body.dataPagamento || req.body.contaBancaria) {
-      return res.status(400).json({ error: 'Lançamentos pagos devem ser baixados com conciliação bancária' });
+      return requisicaoInvalida(res, 'Lançamentos pagos devem ser baixados com conciliação bancária');
     }
     const doc = await Lancamento.create(payload);
     res.status(201).json(doc);
@@ -77,11 +78,11 @@ router.post('/:id/baixar', adminOnly, async (req, res, next) => {
   const session = await mongoose.startSession();
   try {
     if (!mongoose.isValidObjectId(req.body.contaBancaria)) {
-      return res.status(400).json({ error: 'Selecione a conta bancaria para conciliar a baixa' });
+      return requisicaoInvalida(res, 'Selecione a conta bancaria para conciliar a baixa');
     }
     const dataPagamento = req.body.dataPagamento ? new Date(req.body.dataPagamento) : new Date();
     if (Number.isNaN(dataPagamento.getTime())) {
-      return res.status(400).json({ error: 'Data de pagamento invalida' });
+      return requisicaoInvalida(res, 'Data de pagamento invalida');
     }
     let doc;
     await session.withTransaction(async () => {
@@ -144,17 +145,17 @@ router.post('/:id/baixar', adminOnly, async (req, res, next) => {
 router.put('/:id', adminOnly, async (req, res, next) => {
   try {
     const atual = await Lancamento.findById(req.params.id);
-    if (!atual) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!atual) return naoEncontrado(res);
     const payload = pick(req.body, ['tipo', 'descricao', 'categoria', 'valor', 'dataVencimento', 'obra', 'cliente', 'fornecedor', 'formaPagamento', 'observacoes']);
     if (req.body.status === 'pago' || req.body.dataPagamento || req.body.contaBancaria) {
-      return res.status(400).json({ error: 'Lançamentos pagos devem ser baixados com conciliação bancária' });
+      return requisicaoInvalida(res, 'Lançamentos pagos devem ser baixados com conciliação bancária');
     }
     if (atual.movimentoBancario && ['tipo', 'valor', 'obra', 'cliente'].some((campo) => Object.hasOwn(payload, campo) && String(payload[campo]) !== String(atual[campo]))) {
       return res.status(409).json({ error: 'Lançamento conciliado nao pode alterar tipo, valor, obra ou cliente' });
     }
     if (atual.movimentoBancario) return res.status(409).json({ error: 'Lançamento conciliado nao pode ser editado' });
     const doc = await Lancamento.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -165,7 +166,7 @@ router.delete('/:id', adminOnly, async (req, res, next) => {
       return res.status(409).json({ error: 'Lançamento conciliado nao pode ser excluido' });
     }
     const doc = await Lancamento.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

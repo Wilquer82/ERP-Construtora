@@ -9,6 +9,7 @@ import { protect, adminOnly } from '../middleware/auth.js';
 import { obraScope, obraAccess } from '../middleware/obraAccess.js';
 import { pick } from '../utils/fields.js';
 import { incluirProgressoObras } from '../utils/progressoObra.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -30,7 +31,7 @@ router.get('/:id/etapas', obraAccess, async (req, res, next) => {
 router.post('/:id/etapas', obraAccess, async (req, res, next) => {
   try {
     const obraExiste = await Obra.exists({ _id: req.params.id });
-    if (!obraExiste) return res.status(404).json({ error: 'Obra nao encontrada' });
+    if (!obraExiste) return naoEncontrado(res, 'Obra nao encontrada');
     const etapa = await Etapa.create({ ...pick(req.body, ['descricao', 'unidade', 'quantidadeTotal', 'precoUnitario']), obra: req.params.id });
     res.status(201).json(etapa);
   } catch (err) { next(err); }
@@ -43,7 +44,7 @@ router.put('/:id/etapas/:etapaId', obraAccess, async (req, res, next) => {
       pick(req.body, ['descricao', 'unidade', 'quantidadeTotal', 'precoUnitario']),
       { new: true, runValidators: true }
     );
-    if (!etapa) return res.status(404).json({ error: 'Etapa nao encontrada ou ja medida' });
+    if (!etapa) return naoEncontrado(res, 'Etapa nao encontrada ou ja medida');
     res.json(etapa);
   } catch (err) { next(err); }
 });
@@ -51,9 +52,9 @@ router.put('/:id/etapas/:etapaId', obraAccess, async (req, res, next) => {
 router.delete('/:id/etapas/:etapaId', obraAccess, async (req, res, next) => {
   try {
     const etapa = await Etapa.findOne({ _id: req.params.etapaId, obra: req.params.id });
-    if (!etapa) return res.status(404).json({ error: 'Etapa nao encontrada' });
+    if (!etapa) return naoEncontrado(res, 'Etapa nao encontrada');
     if (etapa.quantidadeMedida > 0 || await Medicao.exists({ etapa: etapa._id })) {
-      return res.status(400).json({ error: 'Etapas com medicao nao podem ser excluidas' });
+      return requisicaoInvalida(res, 'Etapas com medicao nao podem ser excluidas');
     }
     await etapa.deleteOne();
     res.json({ ok: true });
@@ -63,7 +64,7 @@ router.delete('/:id/etapas/:etapaId', obraAccess, async (req, res, next) => {
 router.get('/:id/evolucao', obraAccess, async (req, res, next) => {
   try {
     const obra = await Obra.findById(req.params.id);
-    if (!obra) return res.status(404).json({ error: 'Obra nao encontrada' });
+    if (!obra) return naoEncontrado(res, 'Obra nao encontrada');
     const [etapas, meses] = await Promise.all([
       Etapa.aggregate([
         { $match: { obra: obra._id } },
@@ -94,12 +95,12 @@ router.get('/:id/relatorio', obraAccess, async (req, res, next) => {
     const inicio = new Date(req.query.inicio);
     const fim = new Date(req.query.fim);
     if (!req.query.inicio || !req.query.fim || Number.isNaN(inicio.getTime()) || Number.isNaN(fim.getTime()) || inicio > fim) {
-      return res.status(400).json({ error: 'Informe um periodo valido com inicio e fim' });
+      return requisicaoInvalida(res, 'Informe um periodo valido com inicio e fim');
     }
     inicio.setUTCHours(0, 0, 0, 0);
     fim.setUTCHours(23, 59, 59, 999);
     const obra = await Obra.findById(req.params.id).populate('cliente', 'nome');
-    if (!obra) return res.status(404).json({ error: 'Obra nao encontrada' });
+    if (!obra) return naoEncontrado(res, 'Obra nao encontrada');
 
     const [obraIndicadores, medicoes, lancamentos, orcamentos] = await Promise.all([
       incluirProgressoObras([obra]),
@@ -143,7 +144,7 @@ router.get('/:id/relatorio', obraAccess, async (req, res, next) => {
 router.get('/:id', obraAccess, async (req, res, next) => {
   try {
     const doc = await Obra.findById(req.params.id).populate('cliente');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json((await incluirProgressoObras([doc]))[0]);
   } catch (err) { next(err); }
 });
@@ -158,7 +159,7 @@ router.post('/', async (req, res, next) => {
 router.put('/:id', obraAccess, async (req, res, next) => {
   try {
     const doc = await Obra.findByIdAndUpdate(req.params.id, pick(req.body, ['codigo', 'nome', 'descricao', 'endereco', 'cidade', 'uf', 'cliente', 'status', 'valorOrcamento', 'dataInicio', 'dataPrevisaoFim', 'dataConclusao', 'responsavel']), { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -166,7 +167,7 @@ router.put('/:id', obraAccess, async (req, res, next) => {
 router.delete('/:id', adminOnly, async (req, res, next) => {
   try {
     const doc = await Obra.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

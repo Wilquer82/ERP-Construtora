@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import { services } from '../services/container.js';
 import { auth, escopoEmpresa } from '../middleware/auth.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -14,7 +15,7 @@ router.post(
   upload.single('arquivo'),
   async (req, res, next) => {
     try {
-      if (!req.file) return res.status(400).json({ error: 'Nenhum arquivo enviado' });
+      if (!req.file) return requisicaoInvalida(res, 'Nenhum arquivo enviado');
       const { arquivoId, hashSha256 } = await services.storage.salvar(
         req.file.buffer,
         {
@@ -45,7 +46,7 @@ router.get(
       res.send(arq.buffer);
     } catch (err) {
       if (err.message === 'arquivo_nao_encontrado') {
-        return res.status(404).json({ error: 'Arquivo nao encontrado' });
+        return naoEncontrado(res, 'Arquivo nao encontrado');
       }
       next(err);
     }
@@ -76,7 +77,7 @@ router.post(
     try {
       const { cpf, senhaInformada } = req.body;
       if (!cpf || !senhaInformada) {
-        return res.status(400).json({ error: 'CPF e senha sao obrigatorios' });
+        return requisicaoInvalida(res, 'CPF e senha sao obrigatorios');
       }
 
       const result = await services.assinatura.assinar(req.params.id, {
@@ -89,7 +90,8 @@ router.post(
     } catch (err) {
       const map = {
         funcionario_nao_encontrado: 'Funcionario nao encontrado',
-        senha_invalida: 'Senha invalida'
+        senha_invalida: 'Senha invalida',
+        pdf_invalido: 'Arquivo nao e um PDF valido para assinatura'
       };
       const msg = map[err.message] || err.message;
       const status = err.message === 'funcionario_nao_encontrado' || err.message === 'senha_invalida'

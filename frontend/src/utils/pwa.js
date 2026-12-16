@@ -8,17 +8,3 @@ export function register() {
   }
 }
 
-export function unregister() {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.ready
-      .then((registration) => registration.unregister())
-      .catch((err) => console.error('Service worker unregistration failed:', err));
-  }
-}
-
-// Sync offline measurements when connection is restored
-export function setupOnlineSync(syncFn) {
-  window.addEventListener('online', () => {
-    if (syncFn) syncFn();
-  });
-}

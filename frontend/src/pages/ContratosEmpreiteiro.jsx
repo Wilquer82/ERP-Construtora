@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api.js';
 import { fmtMoeda, fmtData } from '../api.js';
+import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazioCont = { empreiteiro: '', obra: '', numero: '', objeto: '', valorTotal: 0, dataInicio: '', dataFim: '', dataAssinatura: '', status: 'rascunho', observacoes: '' };
 
@@ -35,11 +36,11 @@ export default function ContratosEmpreiteiro() {
     setForm({ 
       ...vazioCont, 
       ...c, 
-      empreiteiro: c.empreiteiro?._id || c.empreiteiro,
-      obra: c.obra?._id || c.obra,
-      dataInicio: c.dataInicio?.slice(0, 10) || '',
-      dataFim: c.dataFim?.slice(0, 10) || '',
-      dataAssinatura: c.dataAssinatura?.slice(0, 10) || ''
+      empreiteiro: idDe(c.empreiteiro, c.empreiteiro),
+      obra: idDe(c.obra, c.obra),
+      dataInicio: dataParaInput(c.dataInicio),
+      dataFim: dataParaInput(c.dataFim),
+      dataAssinatura: dataParaInput(c.dataAssinatura)
     }); 
     setModal(true); 
   };
@@ -52,7 +53,7 @@ export default function ContratosEmpreiteiro() {
       else await api.post('/contratos-empreiteiro', payload);
       setModal(false); carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar.'));
     }
   };
 

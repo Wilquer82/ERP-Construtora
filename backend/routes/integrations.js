@@ -5,6 +5,7 @@ import Lancamento from '../models/Lancamento.js';
 import MensagemAssistente from '../models/MensagemAssistente.js';
 import mongoose from 'mongoose';
 import { runWithTenant } from '../middleware/tenantContext.js';
+import { requisicaoInvalida } from '../utils/respostas.js';
 
 // Endpoint dedicado de integracao da Muse do cliente.
 // Autenticacao por chave propria (header X-Api-Key), nunca por sessao de usuario.
@@ -181,11 +182,11 @@ router.post('/despesa', async (req, res, next) => {
         fotoHash
       } = req.body || {};
 
-      if (!obraInformada) return res.status(400).json({ error: 'obra e obrigatoria (codigo ou nome)' });
-      if (!valor || Number(valor) <= 0) return res.status(400).json({ error: 'valor invalido' });
+      if (!obraInformada) return requisicaoInvalida(res, 'obra e obrigatoria (codigo ou nome)');
+      if (!valor || Number(valor) <= 0) return requisicaoInvalida(res, 'valor invalido');
       const descricaoFinal = String(descricao || '').trim()
         || [categoria, fornecedor].filter(Boolean).join(' - ').trim();
-      if (!descricaoFinal) return res.status(400).json({ error: 'descricao ou categoria e obrigatoria' });
+      if (!descricaoFinal) return requisicaoInvalida(res, 'descricao ou categoria e obrigatoria');
 
       if (fotoHash) {
         const existente = await Lancamento.findOne({ fotoHash: String(fotoHash) });

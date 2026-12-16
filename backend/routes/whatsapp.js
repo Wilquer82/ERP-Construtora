@@ -2,6 +2,7 @@ import express from 'express';
 import { whatsappService } from '../services/whatsapp/index.js';
 import UsuarioWhatsApp from '../models/UsuarioWhatsApp.js';
 import { protect, adminOnly } from '../middleware/auth.js';
+import { requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 
@@ -23,7 +24,7 @@ router.get('/webhook', (req, res) => {
   const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
   
   if (mode === 'subscribe' && token === verifyToken) {
-    console.log('[WhatsApp] Webhook verificado com sucesso');
+    console.info('[WhatsApp] Webhook verificado com sucesso');
     return res.status(200).send(challenge);
   }
   
@@ -47,7 +48,7 @@ router.post('/testar', adminOnly, async (req, res, next) => {
   try {
     const { numero, mensagem } = req.body;
     if (!numero || !mensagem) {
-      return res.status(400).json({ error: 'numero e mensagem sao obrigatorios' });
+      return requisicaoInvalida(res, 'numero e mensagem sao obrigatorios');
     }
     await whatsappService.sendMessage(numero, mensagem);
     res.json({ ok: true, message: 'Mensagem de teste enviada' });
@@ -58,7 +59,7 @@ router.post('/enviar-alerta', adminOnly, async (req, res, next) => {
   try {
     const { usuarioIds, mensagem } = req.body;
     if (!usuarioIds?.length || !mensagem) {
-      return res.status(400).json({ error: 'usuarioIds e mensagem sao obrigatorios' });
+      return requisicaoInvalida(res, 'usuarioIds e mensagem sao obrigatorios');
     }
     const results = await whatsappService.sendProactiveAlert(req.user.empresa, usuarioIds, mensagem);
     res.json({ results });

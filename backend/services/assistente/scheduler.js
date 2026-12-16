@@ -14,7 +14,7 @@ export function iniciarScheduler() {
 
   // Resumo diário às 8h (dias úteis)
   job = cron.schedule('0 8 * * 1-5', async () => {
-    console.log('[Assistente] Scheduler: gerando resumo diário...');
+    console.info('[Assistente] Scheduler: gerando resumo diário...');
     try {
       const empresas = await Empresa.find({ ativo: true });
       for (const empresa of empresas) {
@@ -30,7 +30,7 @@ export function iniciarScheduler() {
 
   // Alertas proativos a cada hora (9h-18h, dias úteis)
   const alertaJob = cron.schedule('0 9-18 * * 1-5', async () => {
-    console.log('[Assistente] Scheduler: verificando alertas proativos...');
+    console.info('[Assistente] Scheduler: verificando alertas proativos...');
     try {
       const empresas = await Empresa.find({ ativo: true });
       for (const empresa of empresas) {
@@ -44,7 +44,7 @@ export function iniciarScheduler() {
     scheduled: true
   });
 
-  console.log('[Assistente] Scheduler iniciado — resumo diário às 8h, alertas a cada hora (9h-18h, dias úteis)');
+  console.info('[Assistente] Scheduler iniciado — resumo diário às 8h, alertas a cada hora (9h-18h, dias úteis)');
   return job;
 }
 
@@ -71,18 +71,18 @@ async function _gerarResumoEmpresa(empresa) {
         acaoSugerida: ''
       });
 
-      console.log(`[Assistente] Resumo diário gerado para ${empresa.nome} (${resumoData.totalAlertas} alertas)`);
+      console.info(`[Assistente] Resumo diário gerado para ${empresa.nome} (${resumoData.totalAlertas} alertas)`);
     });
   } catch (err) {
     console.error(`[Assistente] Falha no resumo para empresa ${String(empresa._id)}:`, err.message);
   }
 }
 
-export function pararScheduler() {
+function pararScheduler() {
   if (job) {
     cron.cancelJob(job);
     job = null;
-    console.log('[Assistente] Scheduler parado');
+    console.info('[Assistente] Scheduler parado');
   }
 }
 

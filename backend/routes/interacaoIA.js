@@ -4,6 +4,7 @@ import InteracaoIA from '../models/InteracaoIA.js';
 import ConfirmacaoIA from '../models/ConfirmacaoIA.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -26,7 +27,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const doc = await InteracaoIA.findById(req.params.id)
       .populate('usuarioWhatsApp', 'nome numero perfil');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -35,7 +36,7 @@ router.get('/:id/confirmacao', async (req, res, next) => {
   try {
     const doc = await ConfirmacaoIA.findOne({ interacaoIA: req.params.id })
       .populate('confirmadoPor', 'nome numero');
-    if (!doc) return res.status(404).json({ error: 'Confirmacao nao encontrada' });
+    if (!doc) return naoEncontrado(res, 'Confirmacao nao encontrada');
     res.json(doc);
   } catch (err) { next(err); }
 });

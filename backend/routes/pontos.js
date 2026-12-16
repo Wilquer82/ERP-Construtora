@@ -5,6 +5,7 @@ import Obra from '../models/Obra.js';
 import { protect } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
 import { recalcularObra } from '../utils/calculoObra.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -47,10 +48,10 @@ router.post('/registro', async (req, res, next) => {
   try {
     const { colaborador, data, entrada, saida, observacao, obra, status, valorCalculado } = req.body;
     if (!colaborador || !data) {
-      return res.status(400).json({ error: 'colaborador e data sao obrigatorios' });
+      return requisicaoInvalida(res, 'colaborador e data sao obrigatorios');
     }
     if (!await Colaborador.exists({ _id: colaborador })) {
-      return res.status(404).json({ error: 'Colaborador nao encontrado' });
+      return naoEncontrado(res, 'Colaborador nao encontrado');
     }
     const campos = pick(
       { colaborador, data: new Date(data), entrada: entrada ? new Date(entrada) : undefined, saida: saida ? new Date(saida) : undefined, observacao, obra, status, valorCalculado },
@@ -76,7 +77,7 @@ router.post('/registro', async (req, res, next) => {
 router.patch('/:id/confirmar', async (req, res, next) => {
   try {
     const ponto = await Ponto.findById(req.params.id);
-    if (!ponto) return res.status(404).json({ error: 'Ponto nao encontrado' });
+    if (!ponto) return naoEncontrado(res, 'Ponto nao encontrado');
 
     const antes = ponto.status;
     ponto.status = 'confirmado';
@@ -95,7 +96,7 @@ router.patch('/:id/confirmar', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => {
   try {
     const doc = await Ponto.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Ponto nao encontrado' });
+    if (!doc) return naoEncontrado(res, 'Ponto nao encontrado');
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

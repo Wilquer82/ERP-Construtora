@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import PasswordReset from '../models/PasswordReset.js';
 import { currentTenant } from '../middleware/tenantContext.js';
 
-export function criarToken() {
+function criarToken() {
   const token = randomBytes(32).toString('hex');
   const tokenHash = createHash('sha256').update(token).digest('hex');
   return { token, tokenHash };

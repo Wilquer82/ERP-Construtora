@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Navigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -20,7 +21,7 @@ export default function Login() {
       const usuario = await login(email, senha);
       navigate(usuario?.trocarSenha ? '/trocar-senha' : '/');
     } catch (err) {
-      setErro(err.response?.data?.error || err.message || 'Erro ao entrar. Verifique o backend.');
+      setErro(mensagemErroApi(err, err.message || 'Erro ao entrar. Verifique o backend.'));
     } finally {
       setCarregando(false);
     }

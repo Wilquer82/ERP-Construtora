@@ -6,7 +6,8 @@ import Orcamento from '../models/Orcamento.js';
 import Material from '../models/Material.js';
 import { protect } from '../middleware/auth.js';
 import { obraAccess } from '../middleware/obraAccess.js';
-import { recalcularObra } from '../utils/calculoObra.js';
+import { recalcularObraEmSegundoPlano } from '../utils/calculoObra.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -41,7 +42,7 @@ async function sugerirBaixasEstoque(obraId, etapa, quantidadeMedida) {
 
 router.get('/', obraAccess, async (req, res, next) => {
   try {
-    if (!req.query.obra) return res.status(400).json({ error: 'Informe a obra para listar medicoes' });
+    if (!req.query.obra) return requisicaoInvalida(res, 'Informe a obra para listar medicoes');
     const docs = await Medicao.find({ obra: req.query.obra })
       .populate('etapa', 'descricao unidade')
       .sort({ data: -1 });
@@ -54,12 +55,12 @@ router.post('/', obraAccess, async (req, res, next) => {
     const { obra, etapa, quantidade, data, observacao } = req.body;
     const quantidadeNumerica = Number(quantidade);
     if (!obra || !etapa || !Number.isFinite(quantidadeNumerica) || quantidadeNumerica <= 0) {
-      return res.status(400).json({ error: 'Informe obra, etapa e quantidade positiva' });
+      return requisicaoInvalida(res, 'Informe obra, etapa e quantidade positiva');
     }
-    if (!await Obra.exists({ _id: obra })) return res.status(404).json({ error: 'Obra nao encontrada' });
+    if (!await Obra.exists({ _id: obra })) return naoEncontrado(res, 'Obra nao encontrada');
 
     const etapaAtual = await Etapa.findOne({ _id: etapa, obra });
-    if (!etapaAtual) return res.status(400).json({ error: 'Etapa inexistente para esta obra' });
+    if (!etapaAtual) return requisicaoInvalida(res, 'Etapa inexistente para esta obra');
     const sugestoesEstoque = await sugerirBaixasEstoque(obra, etapaAtual, quantidadeNumerica);
 
     const etapaAtualizada = await Etapa.findOneAndUpdate(
@@ -80,7 +81,7 @@ router.post('/', obraAccess, async (req, res, next) => {
       ],
       { new: true }
     );
-    if (!etapaAtualizada) return res.status(400).json({ error: 'Etapa inexistente ou quantidade acima do saldo' });
+    if (!etapaAtualizada) return requisicaoInvalida(res, 'Etapa inexistente ou quantidade acima do saldo');
 
     try {
       const medicao = await Medicao.create({
@@ -92,10 +93,7 @@ router.post('/', obraAccess, async (req, res, next) => {
         observacao: observacao ? String(observacao).trim() : undefined
       });
       await medicao.populate('etapa', 'descricao unidade');
-      setImmediate(async () => {
-        try { await recalcularObra(String(obra))(); }
-        catch (err) { console.error('[calculoObra] Falha ao recalcular:', err.message); }
-      });
+      recalcularObraEmSegundoPlano(obra);
       return res.status(201).json({ medicao, etapa: etapaAtualizada, sugestoesEstoque });
     } catch (err) {
       await Etapa.updateOne({ _id: etapa }, {
@@ -110,13 +108,13 @@ router.post('/', obraAccess, async (req, res, next) => {
 router.post('/:id/baixa-estoque', obraAccess, async (req, res, next) => {
   try {
     const medicao = await Medicao.findById(req.params.id);
-    if (!medicao) return res.status(404).json({ error: 'Medicao nao encontrada' });
+    if (!medicao) return naoEncontrado(res, 'Medicao nao encontrada');
     const etapa = await Etapa.findOne({ _id: medicao.etapa, obra: medicao.obra });
-    if (!etapa) return res.status(404).json({ error: 'Etapa da medicao nao encontrada' });
+    if (!etapa) return naoEncontrado(res, 'Etapa da medicao nao encontrada');
 
     const sugestoes = await sugerirBaixasEstoque(medicao.obra, etapa, medicao.quantidade);
     const sugestao = sugestoes.find((item) => String(item.material) === String(req.body.material));
-    if (!sugestao) return res.status(400).json({ error: 'Material sem sugestao de baixa para esta medicao' });
+    if (!sugestao) return requisicaoInvalida(res, 'Material sem sugestao de baixa para esta medicao');
 
     const filtro = {
       _id: sugestao.material,
@@ -140,15 +138,12 @@ router.post('/:id/baixa-estoque', obraAccess, async (req, res, next) => {
       { new: true, runValidators: true }
     );
     if (material) {
-      setImmediate(async () => {
-        try { await recalcularObra(String(medicao.obra))(); }
-        catch (err) { console.error('[calculoObra] Falha ao recalcular:', err.message); }
-      });
+      recalcularObraEmSegundoPlano(medicao.obra);
       return res.json({ material, quantidade: sugestao.quantidade });
     }
 
     const materialAtual = await Material.findById(sugestao.material);
-    if (!materialAtual) return res.status(404).json({ error: 'Material nao encontrado' });
+    if (!materialAtual) return naoEncontrado(res, 'Material nao encontrado');
     if (materialAtual.movimentos.some((movimento) => String(movimento.medicao) === String(medicao._id))) {
       return res.json({ material: materialAtual, quantidade: sugestao.quantidade, jaBaixado: true });
     }
@@ -161,10 +156,10 @@ router.post('/batch', async (req, res, next) => {
   try {
     const { medicoes } = req.body;
     if (!Array.isArray(medicoes) || medicoes.length === 0) {
-      return res.status(400).json({ error: 'Array medicoes e obrigatorio' });
+      return requisicaoInvalida(res, 'Array medicoes e obrigatorio');
     }
     if (medicoes.length > 100) {
-      return res.status(400).json({ error: 'Limite de 100 medicoes por lote' });
+      return requisicaoInvalida(res, 'Limite de 100 medicoes por lote');
     }
 
     const resultados = { criadas: [], erros: [] };

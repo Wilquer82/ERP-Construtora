@@ -2,6 +2,7 @@ import express from 'express';
 import { protect, adminOnly } from '../middleware/auth.js';
 import Obra from '../models/Obra.js';
 import Lancamento from '../models/Lancamento.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -10,11 +11,11 @@ router.use(protect);
 router.post('/', adminOnly, async (req, res, next) => {
   try {
     const { obraId, categoria, valor, dataVencimento, observacao, fornecedor, placa, litros } = req.body || {};
-    if (!obraId) return res.status(400).json({ error: 'obraId e obrigatorio' });
-    if (!valor || Number(valor) <= 0) return res.status(400).json({ error: 'valor invalido' });
+    if (!obraId) return requisicaoInvalida(res, 'obraId e obrigatorio');
+    if (!valor || Number(valor) <= 0) return requisicaoInvalida(res, 'valor invalido');
 
     const obra = await Obra.findById(obraId);
-    if (!obra) return res.status(404).json({ error: 'Obra nao encontrada' });
+    if (!obra) return naoEncontrado(res, 'Obra nao encontrada');
 
     const lancamento = await Lancamento.create({
       empresa: req.user.empresa,

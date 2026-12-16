@@ -18,7 +18,7 @@ export default function Assistente() {
   } = useConfigApi();
   const [mensagem, setMensagem] = useState('');
   const [chat, setChat] = useState([]);
-  const { fotoWidget, abrirCamera, handleConfirmarDespesa } = useFotoComprovante({ setChat });
+  const { fotoWidget, abrirCamera, fecharCamera, handleFotoSelecionada, handleConfirmarDespesa } = useFotoComprovante({ setChat });
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const fimRef = useRef(null);
@@ -191,7 +191,18 @@ export default function Assistente() {
         demo={demo}
         fimRef={fimRef}
         onConfirmarDespesa={handleConfirmarDespesa}
+        onAviso={(texto) => setChat((prev) => [...prev, mensagemAssistente(texto)])}
       />
+
+      {fotoWidget && (
+        <FotoWidget
+          onFotoSelecionada={handleFotoSelecionada}
+          obrasSugeridas={[]}
+          onObraSelecionada={() => {}}
+          onTextoObra={() => {}}
+          onCancelar={fecharCamera}
+        />
+      )}
 
       {erro && <div className="erro" role="alert" style={{ marginTop: 8 }}>{erro}</div>}
 

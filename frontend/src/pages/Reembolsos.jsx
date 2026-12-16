@@ -73,9 +73,9 @@ export default function Reembolsos() {
   };
 
   const { modalItem, setModalItem, itemEditando, itemForm, setItemForm, abrirNovoItem, abrirEdicaoItem, salvarItem, excluirItem, criarDespesa } =
-    useItensReembolso({ reembolsoAtual, setReembolsoAtual, verDetalhes, setErro });
+    useItensReembolso({ reembolsoAtual, verDetalhes, setErro });
   const { modalPagamento, setModalPagamento, pagamentoForm, setPagamentoForm, abrirNovoPagamento, salvarPagamento, excluirPagamento } =
-    usePagamentosReembolso({ reembolsoAtual, setReembolsoAtual, verDetalhes, setErro, empresas, contasBancarias });
+    usePagamentosReembolso({ reembolsoAtual, verDetalhes, setErro, empresas, contasBancarias });
 
   return (
     <div>

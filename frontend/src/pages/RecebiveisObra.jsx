@@ -62,7 +62,7 @@ export default function RecebiveisObra() {
   const abrirEdicao = (r) => {
     setEditando(r._id);
     setForm(recebivelParaFormulario(r));
-    if (r.obra) carregarContratos(r.obra);
+    if (r.obra) carregarContratos(r.obra._id || r.obra);
     setModal(true);
   };
 

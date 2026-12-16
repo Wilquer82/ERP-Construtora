@@ -90,7 +90,8 @@ export default function Financeiro() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este lançamento?')) return;
-    await api.delete(`/financeiro/${id}`); carregar();
+    try { await api.delete(`/financeiro/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   return (

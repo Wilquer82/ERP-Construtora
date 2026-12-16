@@ -11,6 +11,7 @@ const vazio = { codigo: '', nome: '', descricao: '', endereco: '', cidade: '', u
 
 export default function Obras() {
   const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
   const [clientes, setClientes] = useState([]);
   const [filtroStatus, setFiltroStatus] = useState('');
   const [modal, setModal] = useState(false);
@@ -194,7 +195,8 @@ export default function Obras() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir esta obra?')) return;
-    await api.delete(`/obras/${id}`); carregar();
+    try { await api.delete(`/obras/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   const filtradas = filtroStatus ? lista.filter((o) => o.status === filtroStatus) : lista;
@@ -209,6 +211,7 @@ export default function Obras() {
           <button className="btn btn-destaque" onClick={abrirNovo}>+ Nova obra</button>
         </div>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
 
       <div className="card">

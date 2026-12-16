@@ -14,6 +14,7 @@ const hoje = () => {
 
 export default function Compras() {
   const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
   const [fornecedores, setFornecedores] = useState([]);
   const [obras, setObras] = useState([]);
   const [materiais, setMateriais] = useState([]);
@@ -62,7 +63,8 @@ export default function Compras() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este pedido de compra?')) return;
-    await api.delete(`/compras/${id}`); carregar();
+    try { await api.delete(`/compras/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   const abrirRecebimento = (pedido) => {
@@ -87,6 +89,7 @@ export default function Compras() {
         <h1>Compras / Pedidos</h1>
         <button className="btn btn-destaque" onClick={abrirNovo}>+ Novo pedido</button>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
       <TabelaCompras lista={lista} abrirEdicao={abrirEdicao} abrirRecebimento={abrirRecebimento} excluir={excluir} />
 

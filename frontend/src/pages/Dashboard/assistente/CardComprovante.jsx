@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { MarcaDemo } from './Bubbles.jsx';
 import { mensagemAssistente } from './mensagemAssistente.js';
 
-export default function CardComprovante({ dados, obras, isDemo, onConfirmar }) {
+export default function CardComprovante({ dados, obras, isDemo, onConfirmar, onAviso }) {
   const [obraId, setObraId] = useState('');
   const [editandoValor, setEditandoValor] = useState(false);
   const [valorEditado, setValorEditado] = useState(dados?.valor || 0);
@@ -11,7 +11,7 @@ export default function CardComprovante({ dados, obras, isDemo, onConfirmar }) {
 
   const handleConfirmar = () => {
     if (!obraId) {
-      setChat((prev) => [...prev, mensagemAssistente('Selecione uma obra antes de confirmar.')]);
+      onAviso?.('Selecione uma obra antes de confirmar.');
       return;
     }
     onConfirmar(obraId, { ...dados, valor: Number(valorEditado) || 0 });

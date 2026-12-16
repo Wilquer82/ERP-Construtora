@@ -17,6 +17,7 @@ const vazio = {
 
 export default function Fornecedores() {
   const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
   const [busca, setBusca] = useState('');
   const [modal, setModal] = useState(false);
   const [editando, setEditando] = useState(null);
@@ -37,7 +38,8 @@ export default function Fornecedores() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este fornecedor?')) return;
-    await api.delete(`/fornecedores/${id}`); carregar();
+    try { await api.delete(`/fornecedores/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   const filtrados = lista.filter((f) =>
@@ -52,6 +54,7 @@ export default function Fornecedores() {
         <h1>Fornecedores</h1>
         <button className="btn btn-destaque" onClick={abrirNovo}>+ Novo fornecedor</button>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
       <div className="card">
         <div className="filtros">

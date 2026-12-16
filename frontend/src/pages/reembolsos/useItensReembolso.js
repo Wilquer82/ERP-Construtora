@@ -4,13 +4,12 @@ import { dataParaInput, mensagemErroApi } from '../../utils/formulario.js';
 import { itemReembolsoVazio, novoItemReembolsoFormulario, itemReembolsoParaFormulario } from './reembolsoMappers.js';
 
 // Itens de despesa do reembolso aberto (inclui criar despesa vinculada).
-export default function useItensReembolso({ reembolsoAtual, setReembolsoAtual, verDetalhes, setErro }) {
+export default function useItensReembolso({ reembolsoAtual, verDetalhes, setErro }) {
   const [modalItem, setModalItem] = useState(false);
   const [itemEditando, setItemEditando] = useState(null);
   const [itemForm, setItemForm] = useState(itemReembolsoVazio);
 
   const abrirNovoItem = (reembolso) => {
-    setReembolsoAtual(reembolso);
     setItemEditando(null);
     setItemForm(novoItemReembolsoFormulario(reembolso, dataParaInput(new Date().toISOString())));
     setModalItem(true);
@@ -29,10 +28,10 @@ export default function useItensReembolso({ reembolsoAtual, setReembolsoAtual, v
       if (itemEditando) {
         await api.put(`/itens-reembolso/${itemEditando}`, payload);
       } else {
-        await api.post(`/reembolsos/${reembolsoAtual._id}/itens`, payload);
+        await api.post(`/reembolsos/${reembolsoAtual.reembolso._id}/itens`, payload);
       }
       setModalItem(false);
-      await verDetalhes(reembolsoAtual);
+      await verDetalhes(reembolsoAtual.reembolso);
     } catch (error) {
       setErro(mensagemErroApi(error, 'Erro ao salvar item.'));
     }
@@ -42,7 +41,7 @@ export default function useItensReembolso({ reembolsoAtual, setReembolsoAtual, v
     if (!window.confirm('Excluir este item?')) return;
     try {
       await api.delete(`/itens-reembolso/${id}`);
-      await verDetalhes(reembolsoAtual);
+      await verDetalhes(reembolsoAtual.reembolso);
     } catch { setErro('Não foi possível excluir.'); }
   };
 
@@ -50,7 +49,7 @@ export default function useItensReembolso({ reembolsoAtual, setReembolsoAtual, v
     if (!window.confirm('Criar despesa vinculada a este item?')) return;
     try {
       await api.post(`/itens-reembolso/${item._id}/criar-despesa`, {});
-      await verDetalhes(reembolsoAtual);
+      await verDetalhes(reembolsoAtual.reembolso);
     } catch { setErro('Erro ao criar despesa.'); }
   };
 

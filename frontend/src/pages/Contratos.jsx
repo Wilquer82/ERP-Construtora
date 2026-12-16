@@ -7,6 +7,7 @@ import { contratoVazio, contratoParaFormulario, contratoParaPayload } from './co
 
 export default function Contratos() {
   const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
   const [obras, setObras] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [modal, setModal] = useState(false);
@@ -41,7 +42,8 @@ export default function Contratos() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este contrato?')) return;
-    await api.delete(`/contratos/${id}`); carregar();
+    try { await api.delete(`/contratos/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   return (
@@ -50,6 +52,7 @@ export default function Contratos() {
         <h1>Contratos</h1>
         <button className="btn btn-destaque" onClick={abrirNovo}>+ Novo contrato</button>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
       <TabelaContratos lista={lista} abrirEdicao={abrirEdicao} excluir={excluir} />
 

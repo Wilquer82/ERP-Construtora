@@ -2,7 +2,7 @@ import { BubbleAssistente, BubbleUsuario } from './Bubbles.jsx';
 import CardComprovante from './CardComprovante.jsx';
 import { estiloAvatar } from './estilos.js';
 
-export default function AreaChat({ chat, carregando, apiKeyValid, demo, fimRef, onConfirmarDespesa }) {
+export default function AreaChat({ chat, carregando, apiKeyValid, demo, fimRef, onConfirmarDespesa, onAviso }) {
   return (
     <div className="card" style={{
       marginTop: 16,
@@ -45,6 +45,7 @@ export default function AreaChat({ chat, carregando, apiKeyValid, demo, fimRef, 
               obras={msg.obras}
               isDemo={msg.isDemo}
               onConfirmar={onConfirmarDespesa}
+              onAviso={onAviso}
             />
           ) : (
             <BubbleAssistente

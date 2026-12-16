@@ -8,6 +8,7 @@ import { itemOrcamentoVazio as itemVazio, orcamentoVazio as vazio, orcamentoPara
 
 export default function Orcamentos() {
   const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
   const [obras, setObras] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [materiais, setMateriais] = useState([]);
@@ -55,7 +56,8 @@ export default function Orcamentos() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este orçamento?')) return;
-    await api.delete(`/orcamentos/${id}`); carregar();
+    try { await api.delete(`/orcamentos/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   const gerarContrato = async (id) => {
@@ -90,6 +92,7 @@ export default function Orcamentos() {
           <button className="btn btn-destaque" onClick={abrirNovo}>+ Novo orçamento</button>
         </div>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
       <TabelaOrcamentos lista={lista} abrirEdicao={abrirEdicao} gerarContrato={gerarContrato} excluir={excluir} />
 

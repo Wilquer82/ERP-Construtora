@@ -4,12 +4,11 @@ import { dataParaInput, mensagemErroApi } from '../../utils/formulario.js';
 import { novoPagamentoReembolsoFormulario } from './reembolsoMappers.js';
 
 // Pagamentos do reembolso aberto.
-export default function usePagamentosReembolso({ reembolsoAtual, setReembolsoAtual, verDetalhes, setErro, empresas, contasBancarias }) {
+export default function usePagamentosReembolso({ reembolsoAtual, verDetalhes, setErro, empresas, contasBancarias }) {
   const [modalPagamento, setModalPagamento] = useState(false);
   const [pagamentoForm, setPagamentoForm] = useState({ itemReembolso: '', dataPagamento: '', valor: 0, empresaPagadora: '', contaBancaria: '', comprovante: '', observacao: '' });
 
   const abrirNovoPagamento = (reembolso) => {
-    setReembolsoAtual(reembolso);
     setPagamentoForm(novoPagamentoReembolsoFormulario(empresas, contasBancarias, dataParaInput(new Date().toISOString())));
     setModalPagamento(true);
   };
@@ -18,9 +17,9 @@ export default function usePagamentosReembolso({ reembolsoAtual, setReembolsoAtu
     ev.preventDefault();
     try {
       const payload = { ...pagamentoForm, valor: Number(pagamentoForm.valor) };
-      await api.post(`/reembolsos/${reembolsoAtual._id}/pagamentos`, payload);
+      await api.post(`/reembolsos/${reembolsoAtual.reembolso._id}/pagamentos`, payload);
       setModalPagamento(false);
-      await verDetalhes(reembolsoAtual);
+      await verDetalhes(reembolsoAtual.reembolso);
     } catch (error) {
       setErro(mensagemErroApi(error, 'Erro ao salvar pagamento.'));
     }
@@ -30,7 +29,7 @@ export default function usePagamentosReembolso({ reembolsoAtual, setReembolsoAtu
     if (!window.confirm('Excluir este pagamento?')) return;
     try {
       await api.delete(`/pagamentos-reembolso/${id}`);
-      await verDetalhes(reembolsoAtual);
+      await verDetalhes(reembolsoAtual.reembolso);
     } catch { setErro('Não foi possível excluir.'); }
   };
 

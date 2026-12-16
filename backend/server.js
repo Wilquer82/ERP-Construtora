@@ -68,6 +68,9 @@ if (
 }
 
 const app = express();
+// Atras do proxy do Render: sem isso o express-rate-limit lanca
+// ERR_ERL_UNEXPECTED_X_FORWARDED_FOR e derruba o login (16/12/2026).
+app.set('trust proxy', 1);
 const defaultOrigins = [
 	'https://erp-construtora-1.onrender.com',
 	'https://erp-construtora-site.onrender.com',

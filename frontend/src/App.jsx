@@ -27,18 +27,10 @@ import Acordos from './pages/Acordos.jsx';
 import RecebiveisObra from './pages/RecebiveisObra.jsx';
 
 function RotaProtegida({ children }) {
-  const { user, carregandoSessao, demoError, loginDemo } = useAuth();
+  const { user, carregandoSessao } = useAuth();
   const location = useLocation();
   if (carregandoSessao) {
-    return <div className="vazio">{import.meta.env.VITE_DEMO_ACCESS === 'true' ? 'Abrindo demonstracao...' : 'Validando sessao...'}</div>;
-  }
-  if (!user && demoError) {
-    return (
-      <div className="vazio" role="alert">
-        <p>Não foi possível abrir a demonstração: {demoError}</p>
-        <button type="button" className="btn btn-linha" onClick={loginDemo}>Tentar novamente</button>
-      </div>
-    );
+    return <div className="vazio">Validando sessao...</div>;
   }
   if (!user) return <Navigate to="/login" replace />;
   if (user.trocarSenha && location.pathname !== '/trocar-senha') {

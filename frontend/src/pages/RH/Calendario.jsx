@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { COLABORADORES_MOCK, OBRAS_MOCK, CALENDARIO_EVENTOS_MOCK, LEMBRETES_MOCK } from '../../utils/mockData.js';
-import { fmtMoeda } from '../../api.js';
+import { useEffect, useState } from 'react';
+import api from '../../api.js';
 
 const eventosCategoriaCores = {
   rh: '#3b82f6',
@@ -25,6 +24,38 @@ export default function Calendario() {
     rh: true, contratos: true, financeiro: true, obras: true, estoque: true
   });
   const [eventoSelecionado, setEventoSelecionado] = useState(null);
+  const [eventos, setEventos] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
+
+  // Eventos reais: lembretes pendentes do banco (GET /lembretes?status=pendente).
+  useEffect(() => {
+    let ativo = true;
+    api.get('/lembretes', { params: { status: 'pendente' } })
+      .then((r) => {
+        if (!ativo) return;
+        const docs = Array.isArray(r.data) ? r.data : [];
+        setEventos(docs.map((l) => ({
+          id: l._id,
+          titulo: l.titulo,
+          data: String(l.data || '').slice(0, 10),
+          categoria: l.categoria,
+          prioridade: l.prioridade,
+          status: l.status
+        })));
+      })
+      .catch((err) => {
+        if (ativo) setErro(err.response?.data?.error || 'Nao foi possivel carregar os lembretes.');
+      })
+      .finally(() => { if (ativo) setCarregando(false); });
+    return () => { ativo = false; };
+  }, []);
+
+  const navegarMes = (delta) => {
+    const novo = new Date(anoAtual, mesAtual + delta, 1);
+    setMesAtual(novo.getMonth());
+    setAnoAtual(novo.getFullYear());
+  };
 
   const hoje = new Date(anoAtual, mesAtual, 1);
   const primeiroDia = new Date(anoAtual, mesAtual, 1);
@@ -32,7 +63,7 @@ export default function Calendario() {
   const diasDoMes = ultimoDia.getDate();
   const primeiroDiaSemana = primeiroDia.getDay();
 
-  const eventosDoMes = (CALENDARIO_EVENTOS_MOCK || []).filter((ev) => {
+  const eventosDoMes = eventos.filter((ev) => {
     const evData = new Date(ev.data);
     const matchCategoria = filtroCategoria[ev.categoria];
     return evData.getMonth() === mesAtual && evData.getFullYear() === anoAtual && matchCategoria;
@@ -58,9 +89,9 @@ export default function Calendario() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div>
-          <button className="btn btn-linha btn-mini" onClick={() => setMesAtual(mesAtual === 0 ? 11 : mesAtual - 1)}>←</button>
+          <button className="btn btn-linha btn-mini" onClick={() => navegarMes(-1)}>←</button>
           <strong>{meses[mesAtual]} {anoAtual}</strong>
-          <button className="btn btn-linha btn-mini" onClick={() => setMesAtual(mesAtual === 11 ? 0 : mesAtual + 1)}>→</button>
+          <button className="btn btn-linha btn-mini" onClick={() => navegarMes(1)}>→</button>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {Object.entries(filtroCategoria).map(([cat, ativa]) => (
@@ -72,9 +103,15 @@ export default function Calendario() {
         </div>
       </div>
 
+      {erro && <div className="erro">{erro}</div>}
+      {carregando && <div className="vazio">Carregando lembretes...</div>}
+      {!carregando && !erro && eventos.length === 0 && (
+        <div className="vazio">Nenhum lembrete pendente cadastrado.</div>
+      )}
+
       <div className="card">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2, }}>
-          {diasDaSemana.map((d) => <div key={d} style={{ textAlign: 'center', fontWeight: 'bold', padding: 8 }}>{d}</div>)}
+          {diasDaSemana.map((d, i) => <div key={`${d}-${i}`} style={{ textAlign: 'center', fontWeight: 'bold', padding: 8 }}>{d}</div>)}
           {Array.from({ length: primeiroDiaSemana }).map((_, i) => <div key={`empty-${i}`} style={{ padding: 8 }} />)}
           {Array.from({ length: diasDoMes }).map((_, i) => {
             const dia = i + 1;

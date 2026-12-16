@@ -1,5 +1,18 @@
-import { useState } from 'react';
-import { DOCUMENTOS_COLAB_MOCK, COLABORADORES_MOCK } from '../../utils/mockData.js';
+import { useEffect, useState } from 'react';
+import api from '../../api.js';
+
+// Status calculado da validade real do documento (o model nao guarda status).
+function statusDoDocumento(doc) {
+  if (!doc.validade) return 'valido';
+  const validade = new Date(doc.validade).getTime();
+  if (validade < Date.now()) return 'vencido';
+  if (validade < Date.now() + 15 * 24 * 60 * 60 * 1000) return 'vence_em_breve';
+  return 'valido';
+}
+
+function documentoEmAlerta(doc) {
+  return statusDoDocumento(doc) !== 'valido' || doc.reciboAssinado === false;
+}
 
 const statusCores = {
   valido: '#22c55e',
@@ -17,8 +30,26 @@ const statusLabels = {
 
 export default function Documentacao() {
   const [colaboradorSelecionado, setColaboradorSelecionado] = useState(null);
-  const colaboradores = DOCUMENTOS_COLAB_MOCK;
+  const [colaboradores, setColaboradores] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
   const docs = colaboradorSelecionado?.documentos || [];
+
+  // Dados reais: GET /colaboradores (documentos vem embutidos no colaborador).
+  useEffect(() => {
+    let ativo = true;
+    api.get('/colaboradores')
+      .then((r) => { if (ativo) setColaboradores(Array.isArray(r.data) ? r.data : []); })
+      .catch((err) => {
+        if (ativo) setErro(err.response?.data?.error || 'Nao foi possivel carregar os colaboradores.');
+      })
+      .finally(() => { if (ativo) setCarregando(false); });
+    return () => { ativo = false; };
+  }, []);
+
+  const alertas = colaboradores
+    .map((colab) => ({ colab, doc: (colab.documentos || []).find(documentoEmAlerta) }))
+    .filter(({ doc }) => doc);
 
   return (
     <div>
@@ -27,6 +58,11 @@ export default function Documentacao() {
       </div>
 
       <div className="card">
+        {erro && <div className="erro">{erro}</div>}
+        {carregando && <div className="vazio">Carregando colaboradores...</div>}
+        {!carregando && !erro && colaboradores.length === 0 && (
+          <div className="vazio">Nenhum colaborador cadastrado.</div>
+        )}
         <div className="campo">
           <label>Selecionar colaborador</label>
           <select value={colaboradorSelecionado?._id || ''} onChange={(e) => {
@@ -54,18 +90,17 @@ export default function Documentacao() {
                 </thead>
                 <tbody>
                   {docs.map((doc, i) => {
-                    const vencida = doc.validade && new Date(doc.validade) < new Date();
-                    const status = doc.status || (vencida ? 'vencido' : 'valido');
+                    const status = statusDoDocumento(doc);
                     return (
                       <tr key={i}>
                         <td>{doc.tipo?.replace('_', ' ') || '-'}</td>
                         <td>{doc.nome}</td>
                         <td>{doc.dataEmissao ? new Date(doc.dataEmissao).toLocaleDateString('pt-BR') : '-'}</td>
                         <td>{doc.validade ? new Date(doc.validade).toLocaleDateString('pt-BR') : '—'}</td>
-                        <td>{doc.reciboAssinado ? 'Assinado' : 'Não assinado'}</td>
+                        <td>{doc.reciboAssinado === true ? 'Assinado' : doc.reciboAssinado === false ? 'Não assinado' : '—'}</td>
                         <td><span style={{ background: statusCores[status] || '#64748b', color: '#fff', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>{statusLabels[status] || status}</span></td>
                         <td>
-                          <button className="btn btn-linha btn-mini">Upload</button>
+                          <button className="btn btn-linha btn-mini" disabled title="Upload de documento do colaborador ainda nao disponivel">Upload</button>
                         </td>
                       </tr>
                     );
@@ -79,32 +114,23 @@ export default function Documentacao() {
 
       <div className="card" style={{ marginTop: 16 }}>
         <h3 style={{ marginTop: 0 }}>Alertas por colaborador</h3>
+        {alertas.length === 0 ? (
+          <div className="vazio">Nenhum alerta de documentacao.</div>
+        ) : (
         <table>
           <thead><tr><th>Colaborador</th><th>Documento</th><th>Status</th><th>Vencimento</th></tr></thead>
           <tbody>
-            {colaboradores
-              .filter((c) => c.documentos?.some((d) => {
-                const vencida = d.validade && new Date(d.validade) < new Date();
-                const venceBreve = d.validade && new Date(d.validade) < new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
-                return vencida || venceBreve || d.reciboAssinado === false;
-              }))
-              .map((colab) => {
-                const alertaDoc = colab.documentos?.find((d) => {
-                  const vencida = d.validade && new Date(d.validade) < new Date();
-                  const venceBreve = d.validade && new Date(d.validade) < new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
-                  return vencida || venceBreve || d.reciboAssinado === false;
-                });
-                return (
-                  <tr key={colab._id}>
-                    <td>{colab.nome}</td>
-                    <td>{alertaDoc?.nome}</td>
-                    <td>{alertaDoc?.status || 'vencido'}</td>
-                    <td>{alertaDoc?.validade ? new Date(alertaDoc.validade).toLocaleDateString('pt-BR') : '—'}</td>
-                  </tr>
-                );
-              })}
+            {alertas.map(({ colab, doc }) => (
+              <tr key={colab._id}>
+                <td>{colab.nome}</td>
+                <td>{doc.nome}</td>
+                <td>{statusLabels[statusDoDocumento(doc)] || statusDoDocumento(doc)}</td>
+                <td>{doc.validade ? new Date(doc.validade).toLocaleDateString('pt-BR') : '—'}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { COLABORADORES_MOCK, OBRAS_MOCK, DOCUMENTOS_COLAB_MOCK } from '../../utils/mockData.js';
-import { fmtMoeda } from '../../api.js';
+import { useCallback, useEffect, useState } from 'react';
+import api, { fmtMoeda } from '../../api.js';
 
 const DIAS_UTEIS = 22;
 
@@ -11,21 +10,62 @@ function calcularDiaria(colab) {
 }
 
 export default function Colaboradores() {
-  const [lista] = useState(COLABORADORES_MOCK);
+  const [lista, setLista] = useState([]);
+  const [obras, setObras] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
   const [filtroObra, setFiltroObra] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('');
   const [modalAlocar, setModalAlocar] = useState(false);
   const [colaboradorAlocando, setColaboradorAlocando] = useState(null);
+  const [obraDestino, setObraDestino] = useState('');
+  const [dataInicio, setDataInicio] = useState(new Date().toISOString().slice(0, 10));
+  const [salvando, setSalvando] = useState(false);
+
+  // Dados reais: GET /colaboradores e GET /obras.
+  const carregar = useCallback(() => {
+    setCarregando(true);
+    return Promise.all([api.get('/colaboradores'), api.get('/obras')])
+      .then(([rColaboradores, rObras]) => {
+        setLista(Array.isArray(rColaboradores.data) ? rColaboradores.data : []);
+        setObras(Array.isArray(rObras.data) ? rObras.data : []);
+        setErro('');
+      })
+      .catch((err) => setErro(err.response?.data?.error || 'Nao foi possivel carregar os colaboradores.'))
+      .finally(() => setCarregando(false));
+  }, []);
+
+  useEffect(() => { carregar(); }, [carregar]);
 
   const filtered = lista.filter((c) => {
-    if (filtroObra && c.obraAtual !== filtroObra) return false;
+    if (filtroObra && String(c.obraAtual || '') !== filtroObra) return false;
     if (filtroStatus && c.status !== filtroStatus) return false;
     return true;
   });
 
   const abrirAlocar = (colab) => {
     setColaboradorAlocando(colab);
+    setObraDestino(colab.obraAtual ? String(colab.obraAtual) : '');
+    setDataInicio(new Date().toISOString().slice(0, 10));
     setModalAlocar(true);
+  };
+
+  const salvarAlocacao = async (e) => {
+    e.preventDefault();
+    if (!colaboradorAlocando || !obraDestino) return;
+    setSalvando(true);
+    try {
+      await api.post(`/colaboradores/${colaboradorAlocando._id}/alocar`, {
+        obra: obraDestino,
+        dataInicio
+      });
+      setModalAlocar(false);
+      await carregar();
+    } catch (err) {
+      setErro(err.response?.data?.error || 'Nao foi possivel salvar a alocacao.');
+    } finally {
+      setSalvando(false);
+    }
   };
 
   return (
@@ -40,7 +80,7 @@ export default function Colaboradores() {
             <label>Obra</label>
             <select value={filtroObra} onChange={(e) => setFiltroObra(e.target.value)}>
               <option value="">Todas</option>
-              {OBRAS_MOCK.map((o) => <option key={o._id} value={o._id}>{o.nome}</option>)}
+              {obras.map((o) => <option key={o._id} value={o._id}>{o.nome}</option>)}
             </select>
           </div>
           <div className="campo">
@@ -54,7 +94,10 @@ export default function Colaboradores() {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {erro && <div className="erro">{erro}</div>}
+        {carregando ? (
+          <div className="vazio">Carregando colaboradores...</div>
+        ) : filtered.length === 0 ? (
           <div className="vazio">Nenhum colaborador encontrado.</div>
         ) : (
           <table>
@@ -88,7 +131,7 @@ export default function Colaboradores() {
     )
   }
 </td>
-                  <td>{c.obraAtual ? OBRAS_MOCK.find((o) => o._id === c.obraAtual)?.nome || '-' : '-'}</td>
+                  <td>{c.obraAtual ? obras.find((o) => String(o._id) === String(c.obraAtual))?.nome || '-' : '-'}</td>
                   <td><span className={`badge ${c.status === 'ativo' ? '' : c.status === 'afastado' ? 'status-pausada' : 'status-pausada'}`}>{c.status}</span></td>
                   <td>
                     <button className="btn btn-linha btn-mini" onClick={() => abrirAlocar(c)}>Alocar</button>
@@ -104,18 +147,18 @@ export default function Colaboradores() {
         <div className="modal-fundo" onClick={() => setModalAlocar(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h2>Alocar {colaboradorAlocando.nome}</h2>
-            <form onSubmit={(e) => { e.preventDefault(); setModalAlocar(false); }}>
+            <form onSubmit={salvarAlocacao}>
               <div className="form-grid">
                 <div className="campo"><label>Obra destino *</label>
                   <select required>
-                    {OBRAS_MOCK.map((o) => <option key={o._id} value={o._id}>{o.nome}</option>)}
+                    {obras.map((o) => <option key={o._id} value={o._id}>{o.nome}</option>)}
                   </select>
                 </div>
-                <div className="campo"><label>Data início</label><input type="date" defaultValue={new Date().toISOString().slice(0, 10)} /></div>
+                <div className="campo"><label>Data início</label><input type="date" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} /></div>
               </div>
               <div className="modal-acoes">
                 <button type="button" className="btn btn-linha" onClick={() => setModalAlocar(false)}>Cancelar</button>
-                <button type="submit" className="btn btn-primario">Salvar alocação</button>
+                <button type="submit" className="btn btn-primario" disabled={salvando || obras.length === 0}>{salvando ? 'Salvando...' : 'Salvar alocação'}</button>
               </div>
             </form>
           </div>

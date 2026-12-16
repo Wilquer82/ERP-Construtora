@@ -1,14 +1,32 @@
-import { useState } from 'react';
-import { FOLHAS_MOCK, COLABORADORES_MOCK, OBRAS_MOCK } from '../../utils/mockData.js';
+import { useEffect, useState } from 'react';
+import api from '../../api.js';
 
 const meses = ['Janeiro', 'Feverdeiro', 'Marco', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 export default function Folha() {
   const mesAtual = new Date().getMonth() + 1;
   const anoAtual = new Date().getFullYear();
-  const [folhas] = useState(FOLHAS_MOCK);
+  const [folhas, setFolhas] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState('');
   const [mês, setMes] = useState(mesAtual);
   const [ano, setAno] = useState(anoAtual);
+
+  // Dados reais: GET /folhas?mes=&ano= (colaborador e obra populados).
+  useEffect(() => {
+    let ativo = true;
+    setCarregando(true);
+    api.get('/folhas', { params: { mes: mês, ano } })
+      .then((r) => { if (ativo) { setFolhas(Array.isArray(r.data) ? r.data : []); setErro(''); } })
+      .catch((err) => {
+        if (ativo) {
+          setFolhas([]);
+          setErro(err.response?.data?.error || 'Nao foi possivel carregar a folha.');
+        }
+      })
+      .finally(() => { if (ativo) setCarregando(false); });
+    return () => { ativo = false; };
+  }, [mês, ano]);
 
   const handleExportCSV = () => {
     const header = 'Nome,CPF,Funcao,Tipo,Diaria,Dias Trabalhados,Bruto,Adiantamentos,Liquido,Obra,Status';
@@ -52,7 +70,10 @@ export default function Folha() {
       </div>
 
       <div className="card">
-        {folhas.length === 0 ? (
+        {erro && <div className="erro">{erro}</div>}
+        {carregando ? (
+          <div className="vazio">Carregando folha...</div>
+        ) : folhas.length === 0 ? (
           <div className="vazio">Nenhuma folha para este período.</div>
         ) : (
           <>

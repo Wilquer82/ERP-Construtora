@@ -17,7 +17,6 @@ import { protect, superAdminOnly } from '../middleware/auth.js';
 import { runWithTenant } from '../middleware/tenantContext.js';
 import { isValidEmail } from '../utils/security.js';
 import { sendInvitation } from '../services/invitations.js';
-import { seedDemoCompany } from '../services/demoCompany.js';
 
 const router = express.Router();
 const tenantModels = [
@@ -78,7 +77,7 @@ router.post('/', async (req, res, next) => {
       role: 'admin',
       trocarSenha: true
     }));
-    await seedDemoCompany(empresa, admin._id);
+    // Empresa nova comeca vazia: sem seed de dados demonstrativos (16/12/2026).
     await sendInvitation(admin, { actorId: req.user.id });
 
     return res.status(201).json({

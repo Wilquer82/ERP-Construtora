@@ -1,13 +1,8 @@
-const readOnlyMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
-const readOnlyExceptions = new Set(['/api/lembretes/gerar']);
-
+// Acesso de demonstracao REMOVIDO em 16/12/2026.
+//
+// Nao existe mais usuario visitante/demo neste sistema (o ConstruERP e o
+// sistema do cliente, com login obrigatorio). Este middleware virou
+// pass-through e so existe para nao quebrar imports antigos.
 export function demoReadOnly(req, res, next) {
-  if (!req.user?.demo) return next();
-
-  const requestPath = `${req.baseUrl || ''}${req.path || ''}`.replace(/\/+$/, '') || '/';
-  if (!readOnlyMethods.has(req.method) || readOnlyExceptions.has(requestPath)) {
-    return res.status(403).json({ error: 'Acesso de demonstracao somente para leitura' });
-  }
-
   return next();
 }

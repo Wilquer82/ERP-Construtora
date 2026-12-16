@@ -8,7 +8,6 @@ import Login from './Login.jsx';
 const auth = vi.hoisted(() => ({
   user: null,
   login: vi.fn(),
-  loginDemo: vi.fn(),
   carregandoSessao: false
 }));
 
@@ -19,7 +18,6 @@ vi.mock('../context/AuthContext.jsx', () => ({
 beforeEach(() => {
   auth.user = null;
   auth.login.mockReset();
-  auth.loginDemo.mockReset();
   auth.carregandoSessao = false;
 });
 
@@ -33,40 +31,51 @@ function renderLogin() {
     <MemoryRouter initialEntries={['/login']}>
       <Routes>
         <Route path="/login" element={<Login />} />
-        <Route path="/" element={<div>Dashboard de demonstração</div>} />
+        <Route path="/" element={<div>Dashboard</div>} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-describe('Login de demonstração', () => {
-  it('mostra o login por padrão, sem entrar sozinho na demonstração', async () => {
-    vi.stubEnv('VITE_DEMO_ACCESS', '');
-
+describe('Login do sistema do cliente (sem demonstração)', () => {
+  it('mostra o formulario de e-mail e senha, sem entrada de demonstracao', () => {
     renderLogin();
 
     expect(document.querySelector('input[type="email"]')).toBeTruthy();
     expect(document.querySelector('input[type="password"]')).toBeTruthy();
-    expect(screen.queryByText('Dashboard de demonstração')).toBeNull();
+    expect(screen.queryByText(/demonstra/i)).toBeNull();
+    expect(screen.queryByText('Dashboard')).toBeNull();
   });
 
-  it('redireciona diretamente ao app sem mostrar o formulário quando habilitado', async () => {
+  it('nem com VITE_DEMO_ACCESS=true entra sozinho ou mostra botao de demonstracao', () => {
     vi.stubEnv('VITE_DEMO_ACCESS', 'true');
 
     renderLogin();
 
-    expect(await screen.findByText('Dashboard de demonstração')).toBeTruthy();
-    expect(document.querySelector('input[type="email"]')).toBeNull();
-    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(document.querySelector('input[type="email"]')).toBeTruthy();
+    expect(document.querySelector('input[type="password"]')).toBeTruthy();
+    expect(screen.queryByText(/demonstra/i)).toBeNull();
+    expect(screen.queryByText('Dashboard')).toBeNull();
     expect(auth.login).not.toHaveBeenCalled();
   });
 
-  it('mantém o formulário de login convencional quando o modo demo está desabilitado', () => {
-    vi.stubEnv('VITE_DEMO_ACCESS', 'false');
+  it('usuario ja logado e redirecionado para o app', async () => {
+    auth.user = { nome: 'Cliente' };
 
     renderLogin();
 
-    expect(document.querySelector('input[type="email"]')).toBeTruthy();
-    expect(document.querySelector('input[type="password"]')).toBeTruthy();
+    expect(await screen.findByText('Dashboard')).toBeTruthy();
+    expect(document.querySelector('input[type="email"]')).toBeNull();
+  });
+
+  it('enviar o formulario chama login com e-mail e senha', async () => {
+    auth.login.mockResolvedValue({ nome: 'Cliente' });
+    renderLogin();
+
+    fireEvent.change(document.querySelector('input[type="email"]'), { target: { value: 'cliente@empresa.com' } });
+    fireEvent.change(document.querySelector('input[type="password"]'), { target: { value: 'senha-segura' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+
+    await vi.waitFor(() => expect(auth.login).toHaveBeenCalledWith('cliente@empresa.com', 'senha-segura'));
   });
 });

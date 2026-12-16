@@ -24,33 +24,14 @@ function salvarSessao(data) {
   }
 }
 
+// Sistema do cliente: login somente com e-mail e senha.
+// A entrada de demonstracao foi removida em 16/12/2026.
 export function AuthProvider({ children }) {
-  const demoAccessEnabled = import.meta.env.VITE_DEMO_ACCESS === 'true';
   const [user, setUser] = useState(lerUsuarioSalvo);
-  const [demoError, setDemoError] = useState('');
   const [carregandoSessao, setCarregandoSessao] = useState(
-    Boolean(localStorage.getItem('token')) || (demoAccessEnabled && !localStorage.getItem('token'))
+    Boolean(localStorage.getItem('token'))
   );
   const validacaoIniciada = useRef(false);
-
-  const loginDemo = async () => {
-    setDemoError('');
-    let data;
-    try {
-      ({ data } = await api.post('/auth/demo'));
-    } catch (error) {
-      setDemoError(error.response?.data?.error || 'Não foi possível iniciar a demonstração.');
-      throw error;
-    }
-    if (!data || !data.token || !data.user) {
-      const error = new Error('Resposta inválida do servidor ao iniciar a demonstração.');
-      setDemoError(error.message);
-      throw error;
-    }
-    salvarSessao(data);
-    setUser(data.user);
-    return data.user;
-  };
 
   useEffect(() => {
     if (validacaoIniciada.current) return;
@@ -58,10 +39,7 @@ export function AuthProvider({ children }) {
 
     const iniciarSessao = async () => {
       const token = localStorage.getItem('token');
-      if (!token) {
-        if (demoAccessEnabled) await loginDemo().catch(() => {});
-        return;
-      }
+      if (!token) return;
 
       try {
         const { data } = await api.get('/auth/me');
@@ -71,7 +49,6 @@ export function AuthProvider({ children }) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         setUser(null);
-        if (demoAccessEnabled) await loginDemo().catch(() => {});
       }
     };
 
@@ -106,7 +83,7 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     try {
-      if (!user?.demo) await api.post('/auth/logout');
+      await api.post('/auth/logout');
     } finally {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
@@ -118,9 +95,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       user,
       carregandoSessao,
-      demoError,
       login,
-      loginDemo,
       trocarSenha,
       solicitarRedefinicao,
       redefinirSenha,

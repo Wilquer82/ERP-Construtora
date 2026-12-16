@@ -8,16 +8,15 @@ const apiBaseUrl = configuredApiUrl
     : `${configuredApiUrl.replace(/\/$/, '')}/api`
   : '/api';
 
+// Sessao por cookie httpOnly (item 13): o navegador envia o cookie;
+// nenhum token fica acessivel ao JavaScript/localStorage.
 const api = axios.create({
-  baseURL: apiBaseUrl
+  baseURL: apiBaseUrl,
+  withCredentials: true
 });
 
-// Injeta token JWT em toda requisicao
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+// Limpa token legado de versoes anteriores.
+if (typeof localStorage !== 'undefined') localStorage.removeItem('token');
 
 api.interceptors.response.use(
   (res) => res,
@@ -25,7 +24,6 @@ api.interceptors.response.use(
     const url = err.config?.url || '';
     const rotaPublica = ['/auth/login', '/auth/esqueci-senha', '/auth/reset-senha'].some((r) => url.includes(r));
     if (err.response?.status === 401 && !rotaPublica) {
-      localStorage.removeItem('token');
       localStorage.removeItem('user');
       window.location.href = '/login';
     }

@@ -8,6 +8,8 @@ import { protect } from '../middleware/auth.js';
 import { isValidEmail, passwordError } from '../utils/security.js';
 import { sendEmail } from '../services/email.js';
 import { consumirTokenDeSenha, criarTokenDeSenha } from '../services/passwordTokens.js';
+import { definirCookieSessao, limparCookieSessao } from '../utils/sessao.js';
+import { registrarFalhaLogin, registrarLoginSuperAdmin } from '../services/alertasSeguranca.js';
 
 const router = express.Router();
 const genericForgotResponse = {
@@ -58,13 +60,22 @@ router.post('/login', async (req, res, next) => {
     if (typeof email !== 'string' || typeof senha !== 'string') {
       return res.status(400).json({ error: 'Informe email e senha' });
     }
-    const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+senha');
+    const emailNorm = email.trim().toLowerCase();
+    const user = await User.findOne({ email: emailNorm }).select('+senha');
     const ok = await compararSenhaComDummy(user, senha);
-    if (!user) return res.status(401).json({ error: 'Credenciais invalidas' });
-    if (!ok) return res.status(401).json({ error: 'Credenciais invalidas' });
+    if (!user || !ok) {
+      registrarFalhaLogin({ email: emailNorm, ip: req.ip, usuarioExiste: Boolean(user) });
+      return res.status(401).json({ error: 'Credenciais invalidas' });
+    }
     if (!user.ativo) return res.status(403).json({ error: 'Usuario inativo' });
+    const superAdminEmail = (process.env.SUPER_ADMIN_EMAIL || process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    if (user.superAdmin && superAdminEmail && user.email === superAdminEmail) {
+      registrarLoginSuperAdmin({ email: user.email, ip: req.ip });
+    }
+    const tokenSessao = gerarToken(user);
+    definirCookieSessao(res, tokenSessao);
     return res.json({
-      token: gerarToken(user),
+      token: tokenSessao,
       user: {
         id: user._id,
         nome: user.nome,
@@ -147,6 +158,7 @@ router.get('/me', protect, async (req, res, next) => {
 router.post('/logout', protect, async (req, res, next) => {
   try {
     await User.findByIdAndUpdate(req.user.id, { $inc: { tokenVersion: 1 } });
+    limparCookieSessao(res);
     return res.json({ message: 'Sessao encerrada' });
   } catch (err) {
     return next(err);
@@ -176,8 +188,10 @@ router.post('/trocar-senha', protect, async (req, res, next) => {
     user.tokenVersion += 1;
     await user.save();
 
+    const tokenSessao = gerarToken(user);
+    definirCookieSessao(res, tokenSessao);
     return res.json({
-      token: gerarToken(user),
+      token: tokenSessao,
       user: {
         id: user._id,
         nome: user.nome,

@@ -12,13 +12,12 @@ function lerUsuarioSalvo() {
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch {
     localStorage.removeItem('user');
-    localStorage.removeItem('token');
     return null;
   }
 }
 
 function salvarSessao(data) {
-  if (data?.token) localStorage.setItem('token', data.token);
+  // Token vai no cookie httpOnly; aqui so o perfil para exibicao.
   if (data?.user && typeof data.user === 'object') {
     localStorage.setItem('user', JSON.stringify(data.user));
   }
@@ -28,9 +27,7 @@ function salvarSessao(data) {
 // A entrada de demonstracao foi removida em 16/12/2026.
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(lerUsuarioSalvo);
-  const [carregandoSessao, setCarregandoSessao] = useState(
-    Boolean(localStorage.getItem('token'))
-  );
+  const [carregandoSessao, setCarregandoSessao] = useState(true);
   const validacaoIniciada = useRef(false);
 
   useEffect(() => {
@@ -38,15 +35,11 @@ export function AuthProvider({ children }) {
     validacaoIniciada.current = true;
 
     const iniciarSessao = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
       try {
         const { data } = await api.get('/auth/me');
         setUser(data.user || null);
         if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
       } catch {
-        localStorage.removeItem('token');
         localStorage.removeItem('user');
         setUser(null);
       }
@@ -57,7 +50,7 @@ export function AuthProvider({ children }) {
 
   const login = async (email, senha) => {
     const { data } = await api.post('/auth/login', { email, senha });
-    if (!data || !data.token) {
+    if (!data || !data.user) {
       throw new Error('Resposta invalida do servidor. Verifique se o backend esta acessivel e VITE_API_URL esta configurado.');
     }
     salvarSessao(data);
@@ -85,7 +78,6 @@ export function AuthProvider({ children }) {
     try {
       await api.post('/auth/logout');
     } finally {
-      localStorage.removeItem('token');
       localStorage.removeItem('user');
       setUser(null);
     }

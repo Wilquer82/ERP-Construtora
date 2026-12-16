@@ -2,17 +2,25 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import Empresa from '../models/Empresa.js';
 import { runWithTenant } from './tenantContext.js';
+import { extrairToken, csrfValido } from '../utils/sessao.js';
+import { logEventoSeguranca } from '../utils/seguranca.js';
 
-// Protege rotas: exige token JWT no header Authorization: Bearer <token>
+// Protege rotas: JWT no cookie httpOnly (front) ou header Authorization
+// Bearer (compatibilidade/integracoes). Cookie + metodo mutante exige
+// Origin/Referer na allowlist (CSRF, item 14).
 export async function protect(req, res, next) {
-  const authorization = req.headers.authorization;
-  if (!authorization || !authorization.startsWith('Bearer ')) {
+  const { token, viaCookie } = extrairToken(req);
+  if (!token) {
     return res.status(401).json({ error: 'Nao autorizado, sem token' });
+  }
+  if (!csrfValido(req, viaCookie)) {
+    logEventoSeguranca('csrf_origem_recusada', { rota: req.originalUrl || req.url, metodo: req.method });
+    return res.status(403).json({ error: 'Origem nao permitida' });
   }
 
   let decoded;
   try {
-    decoded = jwt.verify(authorization.slice(7), process.env.JWT_SECRET);
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
   } catch {
     return res.status(401).json({ error: 'Token invalido ou expirado' });
   }

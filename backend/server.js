@@ -9,6 +9,7 @@ import { fileURLToPath } from 'url';
 import connectDB from './config/db.js';
 import errorHandler from './middleware/errorHandler.js';
 import { isValidEmail } from './utils/security.js';
+import { origensPermitidas } from './utils/sessao.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -72,17 +73,7 @@ const app = express();
 // Atras do proxy do Render: sem isso o express-rate-limit lanca
 // ERR_ERL_UNEXPECTED_X_FORWARDED_FOR e derruba o login (16/12/2026).
 app.set('trust proxy', 1);
-const defaultOrigins = [
-	'https://erp-construtora-1.onrender.com',
-	'https://erp-construtora-site.onrender.com',
-	// localhost so fora de producao
-	...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173'])
-];
-const configuredOrigins = (process.env.CORS_ORIGIN || '')
-	.split(',')
-	.map((origin) => origin.trim())
-	.filter(Boolean);
-const origins = [...new Set([...defaultOrigins, ...configuredOrigins])];
+const origins = origensPermitidas();
 app.use(helmet({
 	contentSecurityPolicy: {
 		directives: {
@@ -98,7 +89,8 @@ app.use(helmet({
 	frameguard: { action: 'deny' },
 	referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
 }));
-app.use(cors({ origin: origins }));
+// credentials: cookie de sessao so para origens da allowlist (item 13)
+app.use(cors({ origin: origins, credentials: true }));
 // Um anexo de 10 MB ocupa aproximadamente 13,4 MB ao ser enviado em base64.
 app.use(['/api/assistente/analisar-imagem', '/api/assistente/whatsapp/processar'], express.json({ limit: '14mb' }));
 app.use(express.json({

@@ -29,16 +29,16 @@ afterEach(() => {
 });
 
 describe('Sessão do sistema do cliente (sem demonstração)', () => {
-  it('sem token nao entra sozinho: exige login e nao chama a API', async () => {
+  it('sem cookie de sessao nao entra sozinho: /auth/me recusa e exige login', async () => {
+    api.get.mockRejectedValue(new Error('401'));
     render(<AuthProvider><SessionStatus /></AuthProvider>);
 
     expect(await screen.findByText('Sem sessão')).toBeTruthy();
-    expect(api.get).not.toHaveBeenCalled();
+    expect(api.get).toHaveBeenCalledWith('/auth/me');
     expect(api.post).not.toHaveBeenCalled();
   });
 
-  it('com token valido restaura a sessao via /auth/me', async () => {
-    localStorage.setItem('token', 'token-valido');
+  it('com cookie valido restaura a sessao via /auth/me', async () => {
     api.get.mockResolvedValue({ data: { user: { nome: 'Cliente', email: 'cliente@empresa.com' } } });
 
     render(<AuthProvider><SessionStatus /></AuthProvider>);
@@ -48,15 +48,13 @@ describe('Sessão do sistema do cliente (sem demonstração)', () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
-  it('com token invalido limpa a sessao e volta para o login', async () => {
-    localStorage.setItem('token', 'token-invalido');
+  it('com cookie invalido limpa a sessao e volta para o login', async () => {
     localStorage.setItem('user', JSON.stringify({ nome: 'Cliente' }));
     api.get.mockRejectedValue(new Error('401'));
 
     render(<AuthProvider><SessionStatus /></AuthProvider>);
 
     expect(await screen.findByText('Sem sessão')).toBeTruthy();
-    expect(localStorage.getItem('token')).toBeNull();
     expect(localStorage.getItem('user')).toBeNull();
     expect(api.post).not.toHaveBeenCalled();
   });

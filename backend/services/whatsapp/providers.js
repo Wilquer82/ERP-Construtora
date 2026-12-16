@@ -1,3 +1,33 @@
+import crypto from 'node:crypto';
+import { assinaturaWebhookValida, logEventoSeguranca } from '../../utils/seguranca.js';
+
+// Verificacao de origem do webhook, fail-closed em producao:
+// - WHATSAPP_WEBHOOK_SECRET definido: exige X-Hub-Signature-256 (HMAC do
+//   corpo bruto, estilo Meta) OU header x-webhook-secret igual ao segredo
+//   (Evolution/Z-API nao assinam; configure o header no provedor).
+// - Sem segredo em producao: rejeita. Fora de producao: aceita com log.
+export function verificarOrigemWebhook(req, env = process.env) {
+  const segredo = env.WHATSAPP_WEBHOOK_SECRET;
+  if (!segredo) {
+    if (env.NODE_ENV === 'production') {
+      logEventoSeguranca('webhook_whatsapp_sem_segredo', { rota: req.originalUrl || req.url });
+      return false;
+    }
+    logEventoSeguranca('webhook_whatsapp_sem_verificacao_dev', {});
+    return true;
+  }
+  const assinatura = req.get?.('x-hub-signature-256') || req.headers?.['x-hub-signature-256'];
+  if (assinatura && assinaturaWebhookValida(req.rawBody, assinatura, segredo)) return true;
+  const compartilhado = req.get?.('x-webhook-secret') || req.headers?.['x-webhook-secret'];
+  if (compartilhado) {
+    const a = Buffer.from(String(compartilhado));
+    const b = Buffer.from(segredo);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  }
+  logEventoSeguranca('webhook_whatsapp_assinatura_invalida', { rota: req.originalUrl || req.url });
+  return false;
+}
+
 class WhatsAppProvider {
   constructor(config) {
     this.config = config;
@@ -16,7 +46,7 @@ class WhatsAppProvider {
   }
 
   verifyWebhook(req, res) {
-    throw new Error('verifyWebhook must be implemented by provider');
+    return verificarOrigemWebhook(req);
   }
 
   parseWebhook(req) {
@@ -82,10 +112,6 @@ class EvolutionAPIProvider extends WhatsAppProvider {
     });
   }
 
-  verifyWebhook(req, res) {
-    // Evolution API sends webhook directly
-    return true;
-  }
 
   parseWebhook(req) {
     const body = req.body;
@@ -189,9 +215,6 @@ class ZAPIProvider extends WhatsAppProvider {
     return response.json();
   }
 
-  verifyWebhook(req, res) {
-    return true;
-  }
 
   parseWebhook(req) {
     const body = req.body;

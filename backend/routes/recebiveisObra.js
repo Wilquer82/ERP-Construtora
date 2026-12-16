@@ -1,3 +1,4 @@
+import { escaparRegex } from '../utils/seguranca.js';
 import express from 'express';
 import mongoose from 'mongoose';
 import RecebivelObra from '../models/RecebivelObra.js';
@@ -113,7 +114,7 @@ router.post('/recebiveis-obra/:id/receber', adminOnly, async (req, res, next) =>
       const LancamentoModel = RecebivelObra.db.model('Lancamento');
       const lancamentosExistentes = await LancamentoModel.find({ 
         tipo: 'receber', 
-        descricao: { $regex: `Medicao.*${recebivel.medicao}.*${recebivel.obra}` }
+        descricao: { $regex: `Medicao.*${escaparRegex(recebivel.medicao)}.*${escaparRegex(recebivel.obra)}` }
       }).session(session);
       
       if (lancamentosExistentes.length > 0) {

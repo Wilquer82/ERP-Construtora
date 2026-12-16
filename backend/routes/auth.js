@@ -31,6 +31,14 @@ const resetRequestLimiter = rateLimit({
   handler: (req, res) => res.status(200).json(genericForgotResponse)
 });
 
+// Hash dummy: login de e-mail inexistente roda bcrypt igual (anti-enumeracao)
+import bcrypt from 'bcryptjs';
+const HASH_DUMMY = bcrypt.hashSync('senha-dummy-sem-uso-real', 10);
+export async function compararSenhaComDummy(user, senha) {
+  if (!user) { await bcrypt.compare(String(senha ?? ''), HASH_DUMMY); return false; }
+  return user.compararSenha(senha);
+}
+
 const gerarToken = (user) => jwt.sign(
   {
     id: user._id,
@@ -40,7 +48,7 @@ const gerarToken = (user) => jwt.sign(
     tokenVersion: user.tokenVersion
   },
   process.env.JWT_SECRET,
-  { expiresIn: process.env.JWT_EXPIRES || '7d' }
+  { expiresIn: process.env.JWT_EXPIRES || '24h' }
 );
 
 // POST /api/auth/login
@@ -51,8 +59,8 @@ router.post('/login', async (req, res, next) => {
       return res.status(400).json({ error: 'Informe email e senha' });
     }
     const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+senha');
+    const ok = await compararSenhaComDummy(user, senha);
     if (!user) return res.status(401).json({ error: 'Credenciais invalidas' });
-    const ok = await user.compararSenha(senha);
     if (!ok) return res.status(401).json({ error: 'Credenciais invalidas' });
     if (!user.ativo) return res.status(403).json({ error: 'Usuario inativo' });
     return res.json({

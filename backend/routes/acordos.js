@@ -1,3 +1,4 @@
+import { escaparRegex } from '../utils/seguranca.js';
 import express from 'express';
 import mongoose from 'mongoose';
 import Acordo from '../models/Acordo.js';
@@ -29,7 +30,7 @@ router.get('/acordos', async (req, res, next) => {
   try {
     const filtro = {};
     if (req.query.status) filtro.status = req.query.status;
-    if (req.query.fornecedor) filtro.fornecedor = { $regex: req.query.fornecedor, $options: 'i' };
+    if (req.query.fornecedor) filtro.fornecedor = { $regex: escaparRegex(req.query.fornecedor), $options: 'i' };
     const docs = await Acordo.find(filtro)
       .populate('fornecedorVinculado', 'nome razaoSocial')
       .populate('centroCusto', 'nome codigo')

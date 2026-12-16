@@ -1,3 +1,4 @@
+import { escaparRegex } from '../utils/seguranca.js';
 import express from 'express';
 import LancamentoFoto from '../models/LancamentoFoto.js';
 import Lancamento from '../models/Lancamento.js';
@@ -117,7 +118,7 @@ router.patch('/:id/informar-obra', async (req, res, next) => {
       lancamento.obraSugerida = obraId;
     } else {
       const obra = await Obra.findOne({
-        nome: new RegExp(nomeObraInformado.replace(/\W+/g, '\\W*'), 'i'),
+        nome: new RegExp(escaparRegex(nomeObraInformado).replace(/\s+/g, '\\W*'), 'i'),
         status: 'em_andamento'
       }).select('_id nome').limit(1);
       if (obra) lancamento.obraSugerida = obra._id;

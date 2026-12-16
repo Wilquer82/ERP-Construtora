@@ -1,3 +1,4 @@
+import { escaparRegex } from '../../utils/seguranca.js';
 import Lancamento from '../../models/Lancamento.js';
 import Obra from '../../models/Obra.js';
 import Fornecedor from '../../models/Fornecedor.js';
@@ -11,8 +12,8 @@ export async function buscarFornecedorPorNome(empresaId, nome) {
   return Fornecedor.findOne({ 
     empresa: empresaId, 
     $or: [
-      { nome: { $regex: new RegExp(nome, 'i') } },
-      { razaoSocial: { $regex: new RegExp(nome, 'i') } }
+      { nome: { $regex: new RegExp(escaparRegex(nome), 'i') } },
+      { razaoSocial: { $regex: new RegExp(escaparRegex(nome), 'i') } }
     ]
   });
 }
@@ -21,7 +22,7 @@ async function buscarObraPorNome(empresaId, nome) {
   if (!nome) return null;
   return Obra.findOne({ 
     empresa: empresaId, 
-    nome: { $regex: new RegExp(nome, 'i') }
+    nome: { $regex: new RegExp(escaparRegex(nome), 'i') }
   });
 }
 
@@ -44,7 +45,7 @@ export async function buscarLancamentoPendente(empresaId, valor, fornecedor, obr
     tipo: 'pagar',
     status: { $ne: 'pago' },
     valor: { $gte: valor * 0.95, $lte: valor * 1.05 },
-    ...(fornecedor ? { $or: [{ fornecedor: { $regex: new RegExp(fornecedor, 'i') } }, { fornecedorVinculado: fornecedor._id }] } : {}),
+    ...(fornecedor ? { $or: [{ fornecedor: { $regex: new RegExp(escaparRegex(fornecedor), 'i') } }, { fornecedorVinculado: fornecedor._id }] } : {}),
     ...(obra ? { obra: obra._id } : {}),
     dataVencimento: { $gte: inicio, $lte: fim }
   }).populate('obra').populate('fornecedorVinculado');

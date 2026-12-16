@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import crypto from 'crypto';
 import { GridFSBucket, ObjectId } from 'mongodb';
 import { StorageService } from './StorageService.js';
+import { arquivoAcessivel } from '../../utils/seguranca.js';
 
 export class MongoGridFSAdapter extends StorageService {
   constructor(bucketName = 'arquivos') {
@@ -29,14 +30,17 @@ export class MongoGridFSAdapter extends StorageService {
     });
   }
 
-  async obter(arquivoId) {
+  async obter(arquivoId, acesso = {}) {
     const bucket = this._bucket();
-    const file = await bucket.find({ _id: new ObjectId(arquivoId) }).next();
-    if (!file) throw new Error('arquivo_nao_encontrado');
+    let oid;
+    try { oid = new ObjectId(arquivoId); } catch { throw new Error('arquivo_nao_encontrado'); }
+    const file = await bucket.find({ _id: oid }).next();
+    // IDOR: arquivo de outra empresa responde como inexistente (404)
+    if (!file || !arquivoAcessivel(file.metadata, acesso)) throw new Error('arquivo_nao_encontrado');
 
     const chunks = [];
     await new Promise((resolve, reject) => {
-      const stream = bucket.openDownloadStream(new ObjectId(arquivoId));
+      const stream = bucket.openDownloadStream(oid);
       stream.on('data', (c) => chunks.push(c));
       stream.once('end', resolve);
       stream.once('error', reject);
@@ -52,7 +56,12 @@ export class MongoGridFSAdapter extends StorageService {
     };
   }
 
-  async remover(arquivoId) {
-    await this._bucket().delete(new ObjectId(arquivoId));
+  async remover(arquivoId, acesso = {}) {
+    const bucket = this._bucket();
+    let oid;
+    try { oid = new ObjectId(arquivoId); } catch { throw new Error('arquivo_nao_encontrado'); }
+    const file = await bucket.find({ _id: oid }).next();
+    if (!file || !arquivoAcessivel(file.metadata, acesso)) throw new Error('arquivo_nao_encontrado');
+    await bucket.delete(oid);
   }
 }

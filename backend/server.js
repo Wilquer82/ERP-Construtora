@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'url';
 import connectDB from './config/db.js';
 import errorHandler from './middleware/errorHandler.js';
@@ -74,7 +75,8 @@ app.set('trust proxy', 1);
 const defaultOrigins = [
 	'https://erp-construtora-1.onrender.com',
 	'https://erp-construtora-site.onrender.com',
-	'http://localhost:5173'
+	// localhost so fora de producao
+	...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:5173'])
 ];
 const configuredOrigins = (process.env.CORS_ORIGIN || '')
 	.split(',')
@@ -99,7 +101,11 @@ app.use(helmet({
 app.use(cors({ origin: origins }));
 // Um anexo de 10 MB ocupa aproximadamente 13,4 MB ao ser enviado em base64.
 app.use(['/api/assistente/analisar-imagem', '/api/assistente/whatsapp/processar'], express.json({ limit: '14mb' }));
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({
+	limit: '100kb',
+	// Corpo bruto p/ HMAC do webhook WhatsApp
+	verify: (req, res, buf) => { if (req.url?.includes('/whatsapp/webhook')) req.rawBody = buf; }
+}));
 
 const authLimiter = rateLimit({
 	windowMs: 15 * 60 * 1000,
@@ -108,6 +114,23 @@ const authLimiter = rateLimit({
 	legacyHeaders: false,
 	skip: (req) => req.path === '/esqueci-senha',
 	message: { error: 'Muitas tentativas. Tente novamente mais tarde.' }
+});
+
+const limiterGlobal = rateLimit({
+	windowMs: 15 * 60 * 1000,
+	limit: 600,
+	standardHeaders: 'draft-7',
+	legacyHeaders: false,
+	skip: (req) => req.path === '/healthz',
+	message: { error: 'Muitas requisicoes. Tente novamente mais tarde.' }
+});
+app.use('/api', limiterGlobal);
+
+app.get('/.well-known/security.txt', (req, res) => {
+	res.type('text/plain').send('Contact: mailto:fox.tail.cons@gmail.com\nPreferred-Languages: pt-BR\n');
+});
+app.get('/robots.txt', (req, res) => {
+	res.type('text/plain').send('User-agent: *\nDisallow: /\n');
 });
 
 // Rotas publicas e protegidas
@@ -154,18 +177,6 @@ const integrationsLimiter = rateLimit({
 });
 app.use('/api/integrations/mimo', integrationsLimiter, integrationsRoutes);
 
-// Servir frontend em producao
-if (process.env.NODE_ENV === 'production') {
-  app.use(express.static(distPath));
-  app.use((req, res, next) => {
-    // Nao interceptar rotas de API, healthz ou auth
-    if (req.path.startsWith('/api/') || req.path.startsWith('/auth/') || req.path === '/healthz') {
-      return next();
-    }
-    res.sendFile(path.join(distPath, 'index.html'));
-  });
-}
-
 app.get('/healthz', (req, res) => {
 	if (mongoose.connection.readyState !== 1) {
 		return res.status(503).json({ ok: false });
@@ -174,6 +185,17 @@ app.get('/healthz', (req, res) => {
 });
 
 app.get('/', (req, res) => res.json({ ok: true, api: 'Sienge-MERN essencial', versao: '1.0.0' }));
+
+// Servir frontend em producao (somente se o build existir neste servico)
+if (process.env.NODE_ENV === 'production' && fs.existsSync(path.join(distPath, 'index.html'))) {
+  app.use(express.static(distPath));
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/auth/') || req.path === '/healthz') {
+      return next();
+    }
+    res.sendFile(path.join(distPath, 'index.html'));
+  });
+}
 
 const PORT = process.env.PORT || 5000;
 app.use((req, res, next) => {

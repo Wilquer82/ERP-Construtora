@@ -18,7 +18,7 @@ export class AssinaturaSimplesAdapter extends AssinaturaService {
     if (!senhaOk) throw new Error('senha_invalida');
 
     // 2. Carrega o PDF original e carimba
-    const original = await this.storage.obter(arquivoOriginalId);
+    const original = await this.storage.obter(arquivoOriginalId, { empresaId: signatario.empresaId, bypass: !!signatario.bypass });
     let pdfDoc;
     try {
       pdfDoc = await PDFDocument.load(original.buffer);
@@ -45,7 +45,9 @@ export class AssinaturaSimplesAdapter extends AssinaturaService {
     const { arquivoId: arquivoAssinadoId } = await this.storage.salvar(bufferAssinado, {
       nome: original.nome.replace('.pdf', '') + '-assinado.pdf',
       mimeType: 'application/pdf',
-      tipo: 'assinado_demo'
+      tipo: 'assinado_demo',
+      empresa: signatario.empresaId,
+      criadoPor: signatario.criadoPor
     });
 
     // 4. Registra a trilha de auditoria

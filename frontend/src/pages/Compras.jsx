@@ -1,21 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import api from '../api.js';
 import TabelaCompras from './compras/TabelaCompras.jsx';
 import ModalPedidoCompra from './compras/ModalPedidoCompra.jsx';
 import ModalRecebimento from './compras/ModalRecebimento.jsx';
-import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
-
-const vazioItem = { material: '', materialVinculado: '', descricao: '', unidade: 'und', quantidade: 1, custoUnitario: 0 };
-const vazio = {
-  numero: '',
-  fornecedor: '',
-  obra: '',
-  status: 'rascunho',
-  dataPedido: '',
-  dataEntregaPrevista: '',
-  observacoes: '',
-  itens: [ { ...vazioItem } ]
-};
+import { pedidoCompraVazio, pedidoParaFormulario, pedidoParaPayload } from './compras/pedidoCompraMappers.js';
+import useItensPedidoCompra from './compras/useItensPedidoCompra.js';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 const hoje = () => {
   const data = new Date();
@@ -29,7 +19,7 @@ export default function Compras() {
   const [materiais, setMateriais] = useState([]);
   const [modal, setModal] = useState(false);
   const [editando, setEditando] = useState(null);
-  const [form, setForm] = useState(vazio);
+  const [form, setForm] = useState(pedidoCompraVazio);
   const [recebendo, setRecebendo] = useState(null);
   const [vencimentoRecebimento, setVencimentoRecebimento] = useState(hoje());
 
@@ -48,64 +38,20 @@ export default function Compras() {
 
   useEffect(() => { carregar(); }, []);
 
-  const abrirNovo = () => { setEditando(null); setForm(vazio); setModal(true); };
+  const abrirNovo = () => { setEditando(null); setForm(pedidoCompraVazio); setModal(true); };
   const abrirEdicao = (c) => {
     setEditando(c._id);
-    setForm({
-      ...vazio,
-      ...c,
-      fornecedor: idDe(c.fornecedor, c.fornecedor || ''),
-      obra: idDe(c.obra, c.obra || ''),
-      itens: (c.itens || []).length ? c.itens.map((i) => ({
-        ...i,
-        materialVinculado: idDe(i.materialVinculado, i.materialVinculado || ''),
-        quantidade: Number(i.quantidade || 0),
-        custoUnitario: Number(i.custoUnitario || 0)
-      })) : [{ ...vazioItem }],
-      dataPedido: c.dataPedido ? dataParaInput(new Date(c.dataPedido).toISOString()) : '',
-      dataEntregaPrevista: c.dataEntregaPrevista ? dataParaInput(new Date(c.dataEntregaPrevista).toISOString()) : ''
-    });
+    setForm(pedidoParaFormulario(c));
     setModal(true);
   };
 
-  const totalPedido = useMemo(() => (form.itens || []).reduce((acc, item) => acc + ((Number(item.quantidade) || 0) * (Number(item.custoUnitario) || 0)), 0), [form.itens]);
-
-  const atualizarItem = (index, campo, valor) => {
-    const itens = [...form.itens];
-    itens[index] = { ...itens[index], [campo]: valor };
-    setForm({ ...form, itens });
-  };
-
-  const vincularMaterialItem = (index, id) => {
-    const material = materiais.find((item) => item._id === id);
-    const itens = [...form.itens];
-    itens[index] = {
-      ...itens[index],
-      materialVinculado: id,
-      material: material?.nome || '',
-      unidade: material?.unidade || itens[index].unidade,
-      descricao: itens[index].descricao || material?.nome || ''
-    };
-    setForm({ ...form, itens });
-  };
-
-  const adicionarItem = () => setForm({ ...form, itens: [...form.itens, { ...vazioItem }] });
-  const removerItem = (index) => {
-    if (form.itens.length === 1) return setForm({ ...form, itens: [{ ...vazioItem }] });
-    setForm({ ...form, itens: form.itens.filter((_, i) => i !== index) });
-  };
+  const { totalPedido, atualizarItem, vincularMaterialItem, adicionarItem, removerItem } =
+    useItensPedidoCompra({ form, setForm, materiais });
 
   const salvar = async (e) => {
     e.preventDefault();
     try {
-      const payload = {
-        ...form,
-        itens: form.itens.map((item) => ({
-          ...item,
-          quantidade: Number(item.quantidade || 0),
-          custoUnitario: Number(item.custoUnitario || 0)
-        }))
-      };
+      const payload = pedidoParaPayload(form);
       if (editando) await api.put(`/compras/${editando}`, payload);
       else await api.post('/compras', payload);
       setModal(false); carregar();

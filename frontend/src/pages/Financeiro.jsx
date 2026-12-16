@@ -4,6 +4,9 @@ import { exportarFinanceiroCsv, exportarFinanceiroExcel } from '../utils/exporte
 import ResumoFinanceiro from './financeiro/ResumoFinanceiro.jsx';
 import TabelaLancamentos from './financeiro/TabelaLancamentos.jsx';
 import { ModalContaBancaria, ModalBaixa, ModalExtrato, ModalLancamento } from './financeiro/ModaisFinanceiro.jsx';
+import { montarParamsExportacaoMes } from './financeiro/financeiroPuros.js';
+import useBaixaLancamento from './financeiro/useBaixaLancamento.js';
+import useContasBancariasFinanceiro from './financeiro/useContasBancariasFinanceiro.js';
 import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazio = { tipo: 'pagar', descricao: '', categoria: '', valor: 0, dataVencimento: '', status: 'pendente', obra: '', cliente: '', fornecedor: '', formaPagamento: '', observacoes: '' };
@@ -17,15 +20,12 @@ export default function Financeiro() {
   const [modal, setModal] = useState(false);
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(vazio);
-  const [bancos, setBancos] = useState({ contas: [], saldoTotal: 0 });
-  const [modalConta, setModalConta] = useState(false);
-  const [contaForm, setContaForm] = useState({ nome: '', banco: '', agencia: '', numeroConta: '', tipo: 'corrente', saldoInicial: 0 });
-  const [extrato, setExtrato] = useState(null);
-  const [baixaAtual, setBaixaAtual] = useState(null);
-  const [contaBaixa, setContaBaixa] = useState('');
-  const [dataBaixa, setDataBaixa] = useState(dataParaInput(new Date().toISOString()));
   const [mesExportacao, setMesExportacao] = useState(new Date().toISOString().slice(0, 7));
   const [erro, setErro] = useState('');
+  const { bancos, setBancos, modalConta, setModalConta, contaForm, setContaForm, extrato, setExtrato, criarConta, abrirExtrato } =
+    useContasBancariasFinanceiro({ recarregar: () => carregar(), setErro });
+  const { baixaAtual, setBaixaAtual, contaBaixa, setContaBaixa, dataBaixa, setDataBaixa, definirContaBaixaPadrao, baixar, confirmarBaixa } =
+    useBaixaLancamento({ bancos, recarregar: () => carregar(), setErro });
 
   const carregar = async () => {
     const params = new URLSearchParams();
@@ -42,7 +42,7 @@ export default function Financeiro() {
       setObras(obrasResponse.data);
       setClientes(clientesResponse.data);
       setBancos(bancosResponse.data);
-      setContaBaixa((atual) => atual || idDe(bancosResponse.data.contas.find((conta) => conta.ativa)));
+      definirContaBaixaPadrao(bancosResponse.data.contas);
       setErro('');
     } catch (error) {
       setErro(mensagemErroApi(error, 'Não foi possível carregar o financeiro e as contas bancárias.'));
@@ -72,54 +72,12 @@ export default function Financeiro() {
     }
   };
 
-  const baixar = (lancamento) => {
-    setBaixaAtual(lancamento);
-    setDataBaixa(dataParaInput(new Date().toISOString()));
-    setContaBaixa(idDe(bancos.contas.find((conta) => conta.ativa)));
-  };
-
-  const confirmarBaixa = async (e) => {
-    e.preventDefault();
-    try {
-      await api.post(`/financeiro/${baixaAtual._id}/baixar`, { contaBancaria: contaBaixa, dataPagamento: dataBaixa });
-      setBaixaAtual(null);
-      await carregar();
-    } catch (error) {
-      setErro(mensagemErroApi(error, 'Não foi possível conciliar a baixa.'));
-    }
-  };
-
-  const criarConta = async (e) => {
-    e.preventDefault();
-    try {
-      await api.post('/contas-bancarias', { ...contaForm, saldoInicial: Number(contaForm.saldoInicial) });
-      setContaForm({ nome: '', banco: '', agencia: '', numeroConta: '', tipo: 'corrente', saldoInicial: 0 });
-      setModalConta(false);
-      await carregar();
-    } catch (error) {
-      setErro(mensagemErroApi(error, 'Não foi possível cadastrar a conta bancária.'));
-    }
-  };
-
-  const abrirExtrato = async (conta) => {
-    try {
-      const resposta = await api.get(`/contas-bancarias/${conta._id}/movimentos`);
-      setExtrato({ conta, movimentos: resposta.data });
-    } catch (error) {
-      setErro(mensagemErroApi(error, 'Não foi possível carregar o extrato bancário.'));
-    }
-  };
-
   const exportarMes = async (excel) => {
-    if (!/^\d{4}-\d{2}$/.test(mesExportacao)) {
+    const params = montarParamsExportacaoMes(mesExportacao, filtroTipo, filtroStatus);
+    if (!params) {
       setErro('Selecione um mês válido para exportar.');
       return;
     }
-    const [ano, mes] = mesExportacao.split('-').map(Number);
-    const fim = new Date(ano, mes, 0).getDate();
-    const params = new URLSearchParams({ inicio: `${mesExportacao}-01`, fim: `${mesExportacao}-${String(fim).padStart(2, '0')}` });
-    if (filtroTipo) params.append('tipo', filtroTipo);
-    if (filtroStatus) params.append('status', filtroStatus);
     try {
       const resposta = await api.get(`/financeiro?${params}`);
       if (excel) await exportarFinanceiroExcel(resposta.data, mesExportacao);

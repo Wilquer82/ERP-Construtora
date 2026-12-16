@@ -2,31 +2,26 @@ import { useEffect, useState } from 'react';
 import api from '../api.js';
 import TabelaRecebiveis from './recebiveis/TabelaRecebiveis.jsx';
 import { ModalRecebivel, ModalReceber, ModalResumoObra } from './recebiveis/ModaisRecebivel.jsx';
-import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
-
-const vazioRec = { 
-  obra: '', contrato: '', medicao: '', dataMedicao: '', numeroNF: '',
-  valorMedicao: 0, dataRecebimento: '', valorRecebido: 0,
-  arquivoMedicao: '', arquivoNF: '', comprovanteRecebimento: '',
-  status: 'pendente', observacoes: ''
-};
+import { dataParaInput, mensagemErroApi } from '../utils/formulario.js';
+import { recebivelVazio as vazioRec, recebivelParaFormulario, recebivelParaPayload } from './recebiveis/recebivelMappers.js';
+import useRecebimentoRecebivel from './recebiveis/useRecebimentoRecebivel.js';
 
 export default function RecebiveisObra() {
   const [lista, setLista] = useState([]);
   const [obras, setObras] = useState([]);
   const [contratos, setContratos] = useState([]);
   const [modal, setModal] = useState(false);
-  const [modalReceber, setModalReceber] = useState(false);
   const [modalResumo, setModalResumo] = useState(false);
   const [editando, setEditando] = useState(null);
-  const [receberItem, setReceberItem] = useState(null);
   const [resumoObra, setResumoObra] = useState(null);
   const [form, setForm] = useState(vazioRec);
-  const [receberForm, setReceberForm] = useState({ dataRecebimento: '', valorRecebido: 0, contaBancaria: '', comprovante: '' });
   const [contasBancarias, setContasBancarias] = useState([]);
   const [erro, setErro] = useState('');
   const [filtroObra, setFiltroObra] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('');
+
+  const { modalReceber, setModalReceber, receberItem, receberForm, setReceberForm, abrirReceber, confirmarReceber } =
+    useRecebimentoRecebivel({ contasBancarias, recarregar: () => carregar(), setErro });
 
   const carregar = async () => {
     try {
@@ -64,28 +59,17 @@ export default function RecebiveisObra() {
     setModal(true); 
   };
   
-  const abrirEdicao = (r) => { 
-    setEditando(r._id); 
-    setForm({ 
-      ...vazioRec, 
-      ...r, 
-      obra: idDe(r.obra, r.obra),
-      contrato: idDe(r.contrato, r.contrato),
-      dataMedicao: dataParaInput(r.dataMedicao),
-      dataRecebimento: dataParaInput(r.dataRecebimento)
-    }); 
+  const abrirEdicao = (r) => {
+    setEditando(r._id);
+    setForm(recebivelParaFormulario(r));
     if (r.obra) carregarContratos(r.obra);
-    setModal(true); 
+    setModal(true);
   };
 
   const salvar = async (ev) => {
     ev.preventDefault();
     try {
-      const payload = { 
-        ...form, 
-        valorMedicao: Number(form.valorMedicao), 
-        valorRecebido: Number(form.valorRecebido) 
-      };
+      const payload = recebivelParaPayload(form);
       if (editando) await api.put(`/recebiveis-obra/${editando}`, payload);
       else await api.post('/recebiveis-obra', payload);
       setModal(false); carregar();
@@ -98,28 +82,6 @@ export default function RecebiveisObra() {
     if (!window.confirm('Excluir este recebível?')) return;
     try { await api.delete(`/recebiveis-obra/${id}`); carregar(); }
     catch { setErro('Não foi possível excluir.'); }
-  };
-
-  const abrirReceber = (r) => {
-    setReceberItem(r);
-    setReceberForm({ 
-      dataRecebimento: dataParaInput(new Date().toISOString()), 
-      valorRecebido: Number(r.valorMedicao) - Number(r.valorRecebido), 
-      contaBancaria: idDe(contasBancarias.find(c => c.ativa)), 
-      comprovante: '' 
-    });
-    setModalReceber(true);
-  };
-
-  const confirmarReceber = async (ev) => {
-    ev.preventDefault();
-    try {
-      await api.post(`/recebiveis-obra/${receberItem._id}/receber`, receberForm);
-      setModalReceber(false);
-      carregar();
-    } catch (error) {
-      setErro(mensagemErroApi(error, 'Erro ao registrar recebimento.'));
-    }
   };
 
   const verResumoObra = async (obraId) => {

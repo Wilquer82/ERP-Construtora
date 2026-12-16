@@ -79,8 +79,8 @@ export default function Usuarios() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este usuario?')) return;
-    await api.delete(`/usuarios/${id}`);
-    carregar();
+    try { await api.delete(`/usuarios/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   return (
@@ -89,6 +89,7 @@ export default function Usuarios() {
         <h1>Usuários e permissões</h1>
         <button className="btn btn-destaque" onClick={abrirNovo}>+ Novo usuário</button>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
       {erro && <div className="erro">{erro}</div>}
       {mensagem && <div className="sucesso">{mensagem}</div>}

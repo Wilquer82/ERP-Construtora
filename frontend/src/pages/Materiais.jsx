@@ -6,6 +6,7 @@ const vazio = { codigo: '', nome: '', categoria: '', unidade: 'und', estoqueAtua
 
 export default function Materiais() {
   const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
   const [obras, setObras] = useState([]);
   const [modal, setModal] = useState(false);
   const [editando, setEditando] = useState(null);
@@ -34,7 +35,8 @@ export default function Materiais() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este material?')) return;
-    await api.delete(`/materiais/${id}`); carregar();
+    try { await api.delete(`/materiais/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   const confirmarMov = async () => {
@@ -52,6 +54,7 @@ export default function Materiais() {
           <button className="btn btn-destaque" onClick={abrirNovo}>+ Novo material</button>
         </div>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
       <div className="card">
         {lista.length === 0 ? (

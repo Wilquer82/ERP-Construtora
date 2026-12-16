@@ -3,13 +3,12 @@ import api from '../api.js';
 import { exportarOrcamentosCsv, exportarOrcamentosExcel } from '../utils/exporters.js';
 import TabelaOrcamentos from './orcamentos/TabelaOrcamentos.jsx';
 import ModalOrcamento from './orcamentos/ModalOrcamento.jsx';
-import { idDe, mensagemErroApi } from '../utils/formulario.js';
-
-const itemVazio = { descricao: '', unidade: 'und', quantidade: 1, custoUnitario: 0, materialVinculado: '', etapa: '' };
-const vazio = { obra: '', cliente: '', descricao: '', itens: [{ ...itemVazio }], desconto: 0, acrescimo: 0, status: 'rascunho', validadeDias: 30 };
+import { mensagemErroApi } from '../utils/formulario.js';
+import { itemOrcamentoVazio as itemVazio, orcamentoVazio as vazio, orcamentoParaFormulario, calcularTotaisOrcamento } from './orcamentos/orcamentoMappers.js';
 
 export default function Orcamentos() {
   const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
   const [obras, setObras] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [materiais, setMateriais] = useState([]);
@@ -33,24 +32,13 @@ export default function Orcamentos() {
     api.get(`/obras/${form.obra}/etapas`).then((r) => setEtapas(r.data));
   }, [form.obra]);
 
-  const totalItens = form.itens.reduce((acc, it) => acc + (Number(it.quantidade) * Number(it.custoUnitario)), 0);
-  const totalGeral = totalItens - Number(form.desconto || 0) + Number(form.acrescimo || 0);
+  const { totalGeral } = calcularTotaisOrcamento(form);
   const bloqueadoAprovado = form.status === 'aprovado';
 
   const abrirNovo = () => { setEditando(null); setForm({ ...vazio, itens: [{ ...itemVazio }] }); setModal(true); };
   const abrirEdicao = (o) => {
     setEditando(o._id);
-    setForm({
-      ...vazio,
-      ...o,
-      obra: idDe(o.obra, o.obra || ''),
-      cliente: idDe(o.cliente, o.cliente || ''),
-      itens: o.itens.length ? o.itens.map((it) => ({
-        ...it,
-        materialVinculado: idDe(it.materialVinculado, it.materialVinculado || ''),
-        etapa: idDe(it.etapa, it.etapa || '')
-      })) : [{ ...itemVazio }]
-    });
+    setForm(orcamentoParaFormulario(o));
     setModal(true);
   };
 
@@ -68,7 +56,8 @@ export default function Orcamentos() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este orçamento?')) return;
-    await api.delete(`/orcamentos/${id}`); carregar();
+    try { await api.delete(`/orcamentos/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   const gerarContrato = async (id) => {
@@ -103,6 +92,7 @@ export default function Orcamentos() {
           <button className="btn btn-destaque" onClick={abrirNovo}>+ Novo orçamento</button>
         </div>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
       <TabelaOrcamentos lista={lista} abrirEdicao={abrirEdicao} gerarContrato={gerarContrato} excluir={excluir} />
 

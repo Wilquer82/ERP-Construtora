@@ -5,6 +5,7 @@ const vazio = { nome: '', documento: '', email: '', telefone: '', endereco: '', 
 
 export default function Clientes() {
   const [lista, setLista] = useState([]);
+  const [erro, setErro] = useState('');
   const [busca, setBusca] = useState('');
   const [modal, setModal] = useState(false);
   const [editando, setEditando] = useState(null);
@@ -25,7 +26,8 @@ export default function Clientes() {
 
   const excluir = async (id) => {
     if (!window.confirm('Excluir este cliente?')) return;
-    await api.delete(`/clientes/${id}`); carregar();
+    try { await api.delete(`/clientes/${id}`); carregar(); }
+    catch { setErro('Não foi possível excluir.'); }
   };
 
   const filtrados = lista.filter((c) =>
@@ -39,6 +41,7 @@ export default function Clientes() {
         <h1>Clientes</h1>
         <button className="btn btn-destaque" onClick={abrirNovo}>+ Novo cliente</button>
       </div>
+      {erro && <div className="erro" role="alert">{erro}</div>}
 
       <div className="card">
         <div className="filtros">

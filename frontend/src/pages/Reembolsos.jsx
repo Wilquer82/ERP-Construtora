@@ -3,23 +3,18 @@ import api from '../api.js';
 import DetalhesReembolso from './reembolsos/DetalhesReembolso.jsx';
 import ListaReembolsos from './reembolsos/ListaReembolsos.jsx';
 import { ModalReembolso, ModalItemReembolso, ModalPagamentoReembolso } from './reembolsos/ModaisReembolso.jsx';
-import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
-
-const vazioRemb = { beneficiario: '', documento: '', centroCusto: '', observacoes: '' };
-const vazioItem = { dataDespesa: '', valor: 0, centroCusto: '', categoria: '', descricao: '', comprovante: '' };
+import { reembolsoVazio, reembolsoParaFormulario } from './reembolsos/reembolsoMappers.js';
+import useItensReembolso from './reembolsos/useItensReembolso.js';
+import usePagamentosReembolso from './reembolsos/usePagamentosReembolso.js';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 export default function Reembolsos() {
   const [lista, setLista] = useState([]);
   const [obras, setObras] = useState([]);
   const [modal, setModal] = useState(false);
-  const [modalItem, setModalItem] = useState(false);
-  const [modalPagamento, setModalPagamento] = useState(false);
   const [editando, setEditando] = useState(null);
-  const [itemEditando, setItemEditando] = useState(null);
   const [reembolsoAtual, setReembolsoAtual] = useState(null);
-  const [form, setForm] = useState(vazioRemb);
-  const [itemForm, setItemForm] = useState(vazioItem);
-  const [pagamentoForm, setPagamentoForm] = useState({ itemReembolso: '', dataPagamento: '', valor: 0, empresaPagadora: '', contaBancaria: '', comprovante: '', observacao: '' });
+  const [form, setForm] = useState(reembolsoVazio);
   const [erro, setErro] = useState('');
   const [itens, setItens] = useState([]);
   const [pagamentos, setPagamentos] = useState([]);
@@ -44,11 +39,11 @@ export default function Reembolsos() {
   };
   useEffect(() => { carregar(); }, []);
 
-  const abrirNovo = () => { setEditando(null); setForm(vazioRemb); setModal(true); };
-  const abrirEdicao = (r) => { 
-    setEditando(r._id); 
-    setForm({ ...vazioRemb, ...r, centroCusto: idDe(r.centroCusto, r.centroCusto || '') }); 
-    setModal(true); 
+  const abrirNovo = () => { setEditando(null); setForm(reembolsoVazio); setModal(true); };
+  const abrirEdicao = (r) => {
+    setEditando(r._id);
+    setForm(reembolsoParaFormulario(r));
+    setModal(true);
   };
 
   const verDetalhes = async (r) => {
@@ -77,86 +72,10 @@ export default function Reembolsos() {
     catch { setErro('Não foi possível excluir.'); }
   };
 
-  // ITENS
-  const abrirNovoItem = (reembolso) => {
-    setReembolsoAtual(reembolso);
-    setItemEditando(null);
-    setItemForm({ ...vazioItem, centroCusto: idDe(reembolso.centroCusto, reembolso.centroCusto || ''), dataDespesa: dataParaInput(new Date().toISOString()) });
-    setModalItem(true);
-  };
-
-  const abrirEdicaoItem = (item) => {
-    setItemEditando(item._id);
-    setItemForm({ ...vazioItem, ...item, centroCusto: idDe(item.centroCusto, item.centroCusto || ''), dataDespesa: dataParaInput(item.dataDespesa) });
-    setModalItem(true);
-  };
-
-  const salvarItem = async (ev) => {
-    ev.preventDefault();
-    try {
-      const payload = { ...itemForm, valor: Number(itemForm.valor) };
-      if (itemEditando) {
-        await api.put(`/itens-reembolso/${itemEditando}`, payload);
-      } else {
-        await api.post(`/reembolsos/${reembolsoAtual._id}/itens`, payload);
-      }
-      setModalItem(false);
-      await verDetalhes(reembolsoAtual);
-    } catch (error) {
-      setErro(mensagemErroApi(error, 'Erro ao salvar item.'));
-    }
-  };
-
-  const excluirItem = async (id) => {
-    if (!window.confirm('Excluir este item?')) return;
-    try { 
-      await api.delete(`/itens-reembolso/${id}`); 
-      await verDetalhes(reembolsoAtual);
-    } catch { setErro('Não foi possível excluir.'); }
-  };
-
-  const criarDespesa = async (item) => {
-    if (!window.confirm('Criar despesa vinculada a este item?')) return;
-    try {
-      await api.post(`/itens-reembolso/${item._id}/criar-despesa`, {});
-      await verDetalhes(reembolsoAtual);
-    } catch { setErro('Erro ao criar despesa.'); }
-  };
-
-  // PAGAMENTOS
-  const abrirNovoPagamento = (reembolso) => {
-    setReembolsoAtual(reembolso);
-    setPagamentoForm({ 
-      itemReembolso: '', 
-      dataPagamento: dataParaInput(new Date().toISOString()), 
-      valor: 0, 
-      empresaPagadora: idDe(empresas[0]), 
-      contaBancaria: idDe(contasBancarias.find(c => c.ativa)), 
-      comprovante: '', 
-      observacao: '' 
-    });
-    setModalPagamento(true);
-  };
-
-  const salvarPagamento = async (ev) => {
-    ev.preventDefault();
-    try {
-      const payload = { ...pagamentoForm, valor: Number(pagamentoForm.valor) };
-      await api.post(`/reembolsos/${reembolsoAtual._id}/pagamentos`, payload);
-      setModalPagamento(false);
-      await verDetalhes(reembolsoAtual);
-    } catch (error) {
-      setErro(mensagemErroApi(error, 'Erro ao salvar pagamento.'));
-    }
-  };
-
-  const excluirPagamento = async (id) => {
-    if (!window.confirm('Excluir este pagamento?')) return;
-    try { 
-      await api.delete(`/pagamentos-reembolso/${id}`); 
-      await verDetalhes(reembolsoAtual);
-    } catch { setErro('Não foi possível excluir.'); }
-  };
+  const { modalItem, setModalItem, itemEditando, itemForm, setItemForm, abrirNovoItem, abrirEdicaoItem, salvarItem, excluirItem, criarDespesa } =
+    useItensReembolso({ reembolsoAtual, verDetalhes, setErro });
+  const { modalPagamento, setModalPagamento, pagamentoForm, setPagamentoForm, abrirNovoPagamento, salvarPagamento, excluirPagamento } =
+    usePagamentosReembolso({ reembolsoAtual, verDetalhes, setErro, empresas, contasBancarias });
 
   return (
     <div>

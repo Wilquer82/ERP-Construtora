@@ -1,6 +1,4 @@
-// BUG pre-existente preservado: o select de obra destino nao tem
-// value/onChange, entao obraDestino nunca muda pelo select.
-export default function ModalAlocarColaborador({ colaboradorAlocando, obras, dataInicio, setDataInicio, salvando, onFechar, salvarAlocacao }) {
+export default function ModalAlocarColaborador({ colaboradorAlocando, obras, obraDestino, setObraDestino, dataInicio, setDataInicio, salvando, onFechar, salvarAlocacao }) {
   return (
 <div className="modal-fundo" onClick={() => onFechar()}>
   <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -8,7 +6,8 @@ export default function ModalAlocarColaborador({ colaboradorAlocando, obras, dat
     <form onSubmit={salvarAlocacao}>
       <div className="form-grid">
         <div className="campo"><label>Obra destino *</label>
-          <select required>
+          <select required value={obraDestino} onChange={(e) => setObraDestino(e.target.value)}>
+            <option value="">Selecione a obra...</option>
             {obras.map((o) => <option key={o._id} value={o._id}>{o.nome}</option>)}
           </select>
         </div>

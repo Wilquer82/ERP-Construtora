@@ -301,6 +301,7 @@ router.post('/parcelas-acordo/:id/baixar', adminOnly, async (req, res, next) => 
         lancamento = await Lancamento.findById(lancamentoId).session(session);
         if (!lancamento) throw new Error('Lancamento nao encontrado');
       } else {
+        const acordo = await Acordo.findById(parcela.acordo).session(session);
         lancamento = new Lancamento({
           tipo: 'pagar',
           descricao: `Parcela acordo ${parcela.acordo} - Parcela ${parcela.numeroDocumento}`,
@@ -308,8 +309,8 @@ router.post('/parcelas-acordo/:id/baixar', adminOnly, async (req, res, next) => 
           valor: parcela.valor,
           dataVencimento: parcela.dataVencimento,
           status: 'pendente',
-          obra: acordo.centroCusto || undefined,
-          fornecedor: acordo.fornecedor,
+          obra: acordo?.centroCusto || undefined,
+          fornecedor: acordo?.fornecedor,
           formaPagamento: 'boleto',
           observacoes: `Parcela de acordo - ${parcela.numeroDocumento}`
         });

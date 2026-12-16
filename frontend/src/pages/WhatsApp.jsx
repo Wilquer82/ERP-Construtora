@@ -6,14 +6,15 @@ import HistoricoConsultas from './whatsapp/HistoricoConsultas.jsx';
 import ListaMensagensWhats from './whatsapp/ListaMensagensWhats.jsx';
 import FormularioEnvioWhats from './whatsapp/FormularioEnvioWhats.jsx';
 import { mensagemErroApi } from '../utils/formulario.js';
+import { montarPayloadProcessamento, montarMensagemResultadoConfirmacao } from './whatsapp/mensagemWhats.js';
+import useAnexoMensagem from './whatsapp/useAnexoMensagem.js';
 
 export default function WhatsApp() {
   const { user } = useAuth();
   const confirmandoRef = useRef(new Set());
   const [mensagens, setMensagens] = useState([]);
   const [input, setInput] = useState('');
-  const [anexo, setAnexo] = useState(null);
-  const [anexoPreview, setAnexoPreview] = useState(null);
+  const { anexo, setAnexo, anexoPreview, setAnexoPreview, handleFileChange, removerAnexo } = useAnexoMensagem();
   const [status, setStatus] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [historico, setHistorico] = useState([]);
@@ -65,10 +66,7 @@ export default function WhatsApp() {
     setCarregando(true);
 
     try {
-      const resp = await api.post('/assistente/whatsapp/processar', { 
-        mensagem: input.trim() || 'Preparar conta a pagar a partir do comprovante anexado.',
-        anexo: anexoAtual ? { url: anexoPreview, type: anexoAtual.type } : null 
-      });
+      const resp = await api.post('/assistente/whatsapp/processar', montarPayloadProcessamento(input, anexoAtual, anexoPreview));
       
       setMensagens(prev => [...prev, { 
         tipo: 'ia', 
@@ -97,15 +95,9 @@ export default function WhatsApp() {
         interacaoIAId: interacaoId, confirmacaoId
       });
       const resultados = resp.data.resultados || [];
-      const pendencias = resultados.some(resultado => resultado.sucesso === false);
       setMensagens(prev => [
         ...prev.map(msg => msg.confirmacaoId === confirmacaoId ? { ...msg, requerConfirmacao: false } : msg),
-        {
-          tipo: pendencias ? 'erro' : 'sistema',
-          texto: pendencias ? 'Execução concluída com pendências. Consulte os detalhes.' : 'Prévias executadas com sucesso!',
-          detalhes: resultados,
-          data: new Date()
-        }
+        montarMensagemResultadoConfirmacao(resultados, new Date())
       ]);
     } catch (error) {
       setMensagens(prev => [...prev, { tipo: 'erro', texto: mensagemErroApi(error, 'Erro ao executar prévias.'), data: new Date() }]);
@@ -113,26 +105,6 @@ export default function WhatsApp() {
       confirmandoRef.current.delete(confirmacaoId);
       setConfirmando(null);
     }
-  };
-
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      alert('Arquivo muito grande (máx 10MB)');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setAnexo(file);
-      setAnexoPreview(event.target.result);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const removerAnexo = () => {
-    setAnexo(null);
-    setAnexoPreview(null);
   };
 
   return (

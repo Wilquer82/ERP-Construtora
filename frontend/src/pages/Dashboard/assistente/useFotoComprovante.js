@@ -21,6 +21,7 @@ export default function useFotoComprovante({ setChat }) {
   const [fotoWidget, setFotoWidget] = useState(false);
 
   const abrirCamera = () => setFotoWidget(true);
+  const fecharCamera = () => setFotoWidget(false);
 
   const handleFotoSelecionada = async (base64) => {
     setChat((prev) => [...prev, mensagemAssistente('Analisando comprovante... aguarde')]);
@@ -70,5 +71,5 @@ export default function useFotoComprovante({ setChat }) {
     }
   };
 
-  return { fotoWidget, abrirCamera, handleFotoSelecionada, handleConfirmarDespesa };
+  return { fotoWidget, abrirCamera, fecharCamera, handleFotoSelecionada, handleConfirmarDespesa };
 }

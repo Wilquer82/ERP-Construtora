@@ -85,6 +85,8 @@ export default function Colaboradores() {
         <ModalAlocarColaborador
           colaboradorAlocando={colaboradorAlocando}
           obras={obras}
+          obraDestino={obraDestino}
+          setObraDestino={setObraDestino}
           dataInicio={dataInicio}
           setDataInicio={setDataInicio}
           salvando={salvando}

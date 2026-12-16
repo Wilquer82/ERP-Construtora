@@ -1,3 +1,14 @@
+const FUNDO_POR_TIPO = {
+  usuario: 'var(--primaria)',
+  erro: 'var(--perigo-claro)',
+  confirmacao: 'var(--aviso-claro)'
+};
+const ROTULO_POR_TIPO = {
+  usuario: 'Você',
+  ia: '🤖 Assistente',
+  confirmacao: '⚠️ Aguardando Confirmação'
+};
+
 export default function ListaMensagensWhats({ mensagens, confirmando, confirmarPrevias, messagesEndRef }) {
   return (
         <div style={{flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px'}}>
@@ -30,12 +41,12 @@ export default function ListaMensagensWhats({ mensagens, confirmando, confirmarP
                   maxWidth: '75%',
                   padding: '12px 16px',
                   borderRadius: '16px',
-                  background: msg.tipo === 'usuario' ? 'var(--primaria)' : msg.tipo === 'erro' ? 'var(--perigo-claro)' : msg.tipo === 'confirmacao' ? 'var(--aviso-claro)' : 'var(--fundo-card)',
+                  background: FUNDO_POR_TIPO[msg.tipo] || 'var(--fundo-card)',
                   color: msg.tipo === 'usuario' ? 'white' : 'inherit',
                   border: msg.tipo === 'confirmacao' ? '2px solid var(--aviso)' : 'none'
                 }}>
                   <div style={{fontSize: '12px', opacity: 0.7, marginBottom: 4}}>
-                    {msg.tipo === 'usuario' ? 'Você' : msg.tipo === 'ia' ? '🤖 Assistente' : msg.tipo === 'confirmacao' ? '⚠️ Aguardando Confirmação' : 'Sistema'}
+                    {ROTULO_POR_TIPO[msg.tipo] || 'Sistema'}
                     {' '}• {new Date(msg.data).toLocaleTimeString('pt-BR')}
                   </div>
                   {msg.anexo && (msg.anexoTipo?.startsWith('image/')

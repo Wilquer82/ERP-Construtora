@@ -183,7 +183,9 @@ router.post('/reembolsos/:reembolsoId/pagamentos', adminOnly, async (req, res, n
       const pagamentos = await PagamentoReembolso.find({ reembolso: reembolsoId }).session(session);
       const valorPago = pagamentos.reduce((acc, p) => acc + Number(p.valor || 0), 0);
       reembolso.valorPago = valorPago;
-      reembolso.status = valorPago >= reembolso.valorTotal ? 'quitado' : valorPago > 0 ? 'parcial' : 'aberto';
+      if (valorPago >= reembolso.valorTotal) reembolso.status = 'quitado';
+      else if (valorPago > 0) reembolso.status = 'parcial';
+      else reembolso.status = 'aberto';
       await reembolso.save({ session });
 
       resposta = pagamento;

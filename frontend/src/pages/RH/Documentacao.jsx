@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from '../../api.js';
 
+const ROTULO_RECIBO = { true: 'Assinado', false: 'Não assinado' };
+
 // Status calculado da validade real do documento (o model nao guarda status).
 function statusDoDocumento(doc) {
   if (!doc.validade) return 'valido';
@@ -97,7 +99,7 @@ export default function Documentacao() {
                         <td>{doc.nome}</td>
                         <td>{doc.dataEmissao ? new Date(doc.dataEmissao).toLocaleDateString('pt-BR') : '-'}</td>
                         <td>{doc.validade ? new Date(doc.validade).toLocaleDateString('pt-BR') : '—'}</td>
-                        <td>{doc.reciboAssinado === true ? 'Assinado' : doc.reciboAssinado === false ? 'Não assinado' : '—'}</td>
+                        <td>{ROTULO_RECIBO[doc.reciboAssinado] || '—'}</td>
                         <td><span style={{ background: statusCores[status] || '#64748b', color: '#fff', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>{statusLabels[status] || status}</span></td>
                         <td>
                           <button className="btn btn-linha btn-mini" disabled title="Upload de documento do colaborador ainda nao disponivel">Upload</button>

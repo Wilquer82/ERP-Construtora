@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api.js';
 import { fmtMoeda, fmtData } from '../api.js';
+import BadgeAtivo from '../components/BadgeAtivo.jsx';
 
 const vazioUser = { numero: '', nome: '', perfil: 'consulta', permissoes: { consultar: true, lancar: false, confirmar: false, verDocumentos: false }, ativo: true };
 
@@ -121,7 +122,7 @@ export default function UsuarioWhatsApp() {
                   {u.permissoes.confirmar && '✅ '}
                   {u.permissoes.verDocumentos && '📄 '}
                 </td>
-                <td><span className={`badge ${u.ativo ? 'sucesso' : 'perigo'}`}>{u.ativo ? 'Ativo' : 'Inativo'}</span></td>
+                <td><BadgeAtivo ativo={u.ativo} /></td>
                 <td>{fmtData(u.ultimoAcesso)}</td>
                 <td>
                   <button className="btn btn-linha btn-mini" onClick={() => abrirEdicao(u)}>Editar</button>

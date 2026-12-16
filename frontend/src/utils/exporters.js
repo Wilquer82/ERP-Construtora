@@ -14,7 +14,7 @@ const baixarArquivo = (conteudo, nomeArquivo, tipo = 'application/octet-stream')
 
 const slugArquivo = (valor, padrao) => (valor || padrao).replace(/\s+/g, '-').toLowerCase();
 
-const tabelaPdf = (doc, head, body, startY, fontSize, margin) => {
+const tabelaPdf = (doc, { head, body, startY, fontSize, margin }) => {
   autoTable(doc, {
     head: [head],
     body,
@@ -59,7 +59,7 @@ export function exportarOrcamentoPdf(orcamento) {
     fmtMoeda(totalItem(item))
   ]);
 
-  tabelaPdf(doc, ['Item', 'Descrição', 'Unidade', 'Qtd', 'Preço unitário', 'Total'], rows, 72, 8, { left: 14, right: 14 });
+  tabelaPdf(doc, { head: ['Item', 'Descrição', 'Unidade', 'Qtd', 'Preço unitário', 'Total'], body: rows, startY: 72, fontSize: 8, margin: { left: 14, right: 14 } });
 
   const finalY = doc.lastAutoTable.finalY + 12;
   doc.setFontSize(10);
@@ -245,37 +245,37 @@ export function exportarRelatorioObraPdf(relatorio) {
   doc.text(`Avanço físico: ${Number(obra.percentualConclusao || 0)}%`, 14, 41);
   doc.text(`Orçamento consumido: ${fmtMoeda(obra.valorConsumido)} de ${fmtMoeda(obra.valorOrcamentoComparativo)} (${Number(obra.percentualFinanceiro || 0)}%)`, 14, 48);
 
-  tabelaPdf(doc, ['Data', 'Etapa', 'Quantidade', 'Preço unitário', 'Valor medido', 'Observação'],
-    (medicoes || []).map((medicao) => [
+  tabelaPdf(doc, { head: ['Data', 'Etapa', 'Quantidade', 'Preço unitário', 'Valor medido', 'Observação'],
+    body: (medicoes || []).map((medicao) => [
       new Date(medicao.data).toLocaleDateString('pt-BR'),
       medicao.etapa?.descricao || '-',
       `${medicao.quantidade} ${medicao.etapa?.unidade || ''}`,
       fmtMoeda(medicao.etapa?.precoUnitario || 0),
       fmtMoeda(Number(medicao.quantidade || 0) * Number(medicao.etapa?.precoUnitario || 0)),
       medicao.observacao || '-'
-    ]), 56, 7);
+    ]), startY: 56, fontSize: 7 });
 
-  tabelaPdf(doc, ['Vencimento', 'Tipo', 'Descrição', 'Valor', 'Status', 'Conta bancária'],
-    (lancamentos || []).map((item) => [
+  tabelaPdf(doc, { head: ['Vencimento', 'Tipo', 'Descrição', 'Valor', 'Status', 'Conta bancária'],
+    body: (lancamentos || []).map((item) => [
       new Date(item.dataVencimento).toLocaleDateString('pt-BR'),
       item.tipo,
       item.descricao,
       fmtMoeda(item.valor),
       item.status,
       item.contaBancaria?.nome || '-'
-    ]), doc.lastAutoTable.finalY + 8, 7);
+    ]), startY: doc.lastAutoTable.finalY + 8, fontSize: 7 });
 
   const somaMovimentos = (item, tipo) => item.movimentosPeriodo
     .filter((movimento) => movimento.tipo === tipo)
     .reduce((total, movimento) => total + Number(movimento.quantidade || 0), 0);
-  tabelaPdf(doc, ['Material', 'Estoque atual', 'Mínimo', 'Entradas no período', 'Saídas no período'],
-    (estoque || []).map((item) => [
+  tabelaPdf(doc, { head: ['Material', 'Estoque atual', 'Mínimo', 'Entradas no período', 'Saídas no período'],
+    body: (estoque || []).map((item) => [
       item.nome,
       `${item.estoqueAtual} ${item.unidade}`,
       `${item.estoqueMinimo} ${item.unidade}`,
       somaMovimentos(item, 'entrada'),
       somaMovimentos(item, 'saida')
-    ]), doc.lastAutoTable.finalY + 8, 7);
+    ]), startY: doc.lastAutoTable.finalY + 8, fontSize: 7 });
 
   doc.save(`relatorio-obra-${slugArquivo(String(obra.nome || 'obra'), 'obra')}.pdf`);
 }

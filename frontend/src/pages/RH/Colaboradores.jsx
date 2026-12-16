@@ -132,7 +132,7 @@ export default function Colaboradores() {
   }
 </td>
                   <td>{c.obraAtual ? obras.find((o) => String(o._id) === String(c.obraAtual))?.nome || '-' : '-'}</td>
-                  <td><span className={`badge ${c.status === 'ativo' ? '' : c.status === 'afastado' ? 'status-pausada' : 'status-pausada'}`}>{c.status}</span></td>
+                  <td><span className={`badge ${c.status === 'ativo' ? '' : 'status-pausada'}`}>{c.status}</span></td>
                   <td>
                     <button className="btn btn-linha btn-mini" onClick={() => abrirAlocar(c)}>Alocar</button>
                   </td>

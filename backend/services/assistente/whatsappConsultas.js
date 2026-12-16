@@ -224,7 +224,7 @@ export async function processarConsultaRecebiveisObra(empresaId, mensagem) {
 
   let texto = `📋 **Recebíveis${obra ? ` da obra ${obra.nome}` : ''}:**\n\n`;
   for (const r of recebiveis) {
-    const status = r.status === 'recebido_total' ? '✅' : r.status === 'recebido_parcial' ? '⏳' : '⏰';
+    const status = { recebido_total: '✅', recebido_parcial: '⏳' }[r.status] || '⏰';
     texto += `${status} Medição ${r.medicao} — ${formatarMoeda(r.valorMedicao)} | Recebido: ${formatarMoeda(r.valorRecebido)} | ${r.status}\n`;
   }
 

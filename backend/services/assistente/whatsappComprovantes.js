@@ -1,75 +1,82 @@
 import Lancamento from '../../models/Lancamento.js';
 import '../../models/Cliente.js';
-import { buscarFornecedorPorNome, buscarLancamentoPendente, buscarObraNaMensagem, extrairBeneficiario, formatarMoeda, inferirCategoria } from './whatsappHelpers.js';
+import { buscarFornecedorPorNome, buscarLancamentoPendente, buscarObraNaMensagem, extrairBeneficiario, formatarMoeda, inferirCategoria, respostaSimples } from './whatsappHelpers.js';
+
+// Builders puros da previa de despesa (texto e dados, sem banco).
+// Default da forma na previa e 'pix'; no texto exibido, 'PIX'.
+export function montarPreviaBaixaLancamento({ lancamento, valor, dataPagamento, dadosExtraidos }) {
+  const previa = {
+    modelo: 'Lancamento',
+    dados: {
+      _id: lancamento._id,
+      status: 'pago',
+      dataPagamento: dataPagamento,
+      valorPago: valor,
+      formaPagamento: dadosExtraidos.formaPagamento || 'pix',
+      observacoes: `Baixa via WhatsApp - Comprovante: ${dadosExtraidos.numeroDocumento || 'N/A'}`
+    },
+    acao: 'baixar'
+  };
+
+  return {
+    resposta: `Encontrei um lançamento correspondente:\n\n📋 **${lancamento.descricao}**\n💰 Valor: ${formatarMoeda(valor)}\n📅 Vencimento: ${new Date(lancamento.dataVencimento).toLocaleDateString('pt-BR')}\n🏗️ Obra: ${lancamento.obra?.nome || 'Não informada'}\n👤 Fornecedor: ${lancamento.fornecedor || lancamento.fornecedorVinculado?.nome || 'Não informado'}\n\n**Dados do comprovante:**\n• Valor pago: ${formatarMoeda(valor)}\n• Data: ${dataPagamento.toLocaleDateString('pt-BR')}\n• Forma: ${dadosExtraidos.formaPagamento || 'PIX'}\n\nConfirmar baixa deste lançamento?`,
+    requerConfirmacao: true,
+    previas: [previa],
+    ferramentasUsadas: [],
+    fontes: [{ tipo: 'lancamento', referenciaId: lancamento._id, nome: lancamento.descricao }]
+  };
+}
+
+export function montarPreviaNovoLancamento({ mensagem, dadosExtraidos, valor, dataPagamento, fornecedorNome, fornecedor, obra }) {
+  const categoria = inferirCategoria(mensagem, dadosExtraidos);
+
+  const previa = {
+    modelo: 'Lancamento',
+    dados: {
+      tipo: 'pagar',
+      descricao: dadosExtraidos.descricao || `Pagamento ${fornecedorNome || 'Fornecedor'}`,
+      categoria,
+      valor,
+      dataVencimento: dataPagamento,
+      status: 'pago',
+      dataPagamento,
+      obra: obra?._id,
+      fornecedor: fornecedorNome,
+      fornecedorVinculado: fornecedor?._id,
+      formaPagamento: dadosExtraidos.formaPagamento || 'pix',
+      observacoes: `Lançamento criado via WhatsApp - Comprovante: ${dadosExtraidos.numeroDocumento || 'N/A'}\nComentário: ${mensagem}`
+    },
+    acao: 'criar'
+  };
+
+  return {
+    resposta: `Não encontrei lançamento correspondente. Vou criar um novo:\n\n📋 **Novo lançamento a pagar**\n💰 Valor: ${formatarMoeda(valor)}\n📅 Data pagamento: ${dataPagamento.toLocaleDateString('pt-BR')}\n🏗️ Obra: ${obra?.nome || 'Não informada (precisa confirmar)'}\n👤 Fornecedor: ${fornecedorNome || 'Não identificado (precisa confirmar)'}\n🏷️ Categoria: ${categoria}\n💳 Forma: ${dadosExtraidos.formaPagamento || 'PIX'}\n\n⚠️ **Campos que precisam de confirmação:**\n${!obra ? '• Obra/centro de custo\n' : ''}${!fornecedor ? '• Fornecedor\n' : ''}Confirmar criação deste lançamento?`,
+    requerConfirmacao: true,
+    previas: [previa],
+    ferramentasUsadas: [],
+    fontes: []
+  };
+}
 
 export async function processarComprovanteDespesa(empresaId, mensagem, dadosExtraidos, perfil, permissoes) {
   const valor = dadosExtraidos.valor || 0;
   const dataPagamento = dadosExtraidos.data ? new Date(dadosExtraidos.data) : new Date();
   const fornecedorNome = dadosExtraidos.fornecedor || '';
-  
+
   let fornecedor = null;
   if (fornecedorNome) {
     fornecedor = await buscarFornecedorPorNome(empresaId, fornecedorNome);
   }
-  
+
   const obra = await buscarObraNaMensagem(empresaId, mensagem);
 
   // Tenta encontrar lançamento correspondente
-  let lancamento = await buscarLancamentoPendente(empresaId, valor, fornecedorNome, obra);
-  
+  const lancamento = await buscarLancamentoPendente(empresaId, valor, fornecedorNome, obra);
+
   if (lancamento) {
-    // Prévia de baixa
-    const previa = {
-      modelo: 'Lancamento',
-      dados: {
-        _id: lancamento._id,
-        status: 'pago',
-        dataPagamento: dataPagamento,
-        valorPago: valor,
-        formaPagamento: dadosExtraidos.formaPagamento || 'pix',
-        observacoes: `Baixa via WhatsApp - Comprovante: ${dadosExtraidos.numeroDocumento || 'N/A'}`
-      },
-      acao: 'baixar'
-    };
-
-    return {
-      resposta: `Encontrei um lançamento correspondente:\n\n📋 **${lancamento.descricao}**\n💰 Valor: ${formatarMoeda(valor)}\n📅 Vencimento: ${new Date(lancamento.dataVencimento).toLocaleDateString('pt-BR')}\n🏗️ Obra: ${lancamento.obra?.nome || 'Não informada'}\n👤 Fornecedor: ${lancamento.fornecedor || lancamento.fornecedorVinculado?.nome || 'Não informado'}\n\n**Dados do comprovante:**\n• Valor pago: ${formatarMoeda(valor)}\n• Data: ${dataPagamento.toLocaleDateString('pt-BR')}\n• Forma: ${dadosExtraidos.formaPagamento || 'PIX'}\n\nConfirmar baixa deste lançamento?`,
-      requerConfirmacao: true,
-      previas: [previa],
-      ferramentasUsadas: [],
-      fontes: [{ tipo: 'lancamento', referenciaId: lancamento._id, nome: lancamento.descricao }]
-    };
-  } else {
-    // Prévia de novo lançamento
-    const categoria = inferirCategoria(mensagem, dadosExtraidos);
-    
-    const previa = {
-      modelo: 'Lancamento',
-      dados: {
-        tipo: 'pagar',
-        descricao: dadosExtraidos.descricao || `Pagamento ${fornecedorNome || 'Fornecedor'}`,
-        categoria,
-        valor,
-        dataVencimento: dataPagamento,
-        status: 'pago',
-        dataPagamento,
-        obra: obra?._id,
-        fornecedor: fornecedorNome,
-        fornecedorVinculado: fornecedor?._id,
-        formaPagamento: dadosExtraidos.formaPagamento || 'pix',
-        observacoes: `Lançamento criado via WhatsApp - Comprovante: ${dadosExtraidos.numeroDocumento || 'N/A'}\nComentário: ${mensagem}`
-      },
-      acao: 'criar'
-    };
-
-    return {
-      resposta: `Não encontrei lançamento correspondente. Vou criar um novo:\n\n📋 **Novo lançamento a pagar**\n💰 Valor: ${formatarMoeda(valor)}\n📅 Data pagamento: ${dataPagamento.toLocaleDateString('pt-BR')}\n🏗️ Obra: ${obra?.nome || 'Não informada (precisa confirmar)'}\n👤 Fornecedor: ${fornecedorNome || 'Não identificado (precisa confirmar)'}\n🏷️ Categoria: ${categoria}\n💳 Forma: ${dadosExtraidos.formaPagamento || 'PIX'}\n\n⚠️ **Campos que precisam de confirmação:**\n${!obra ? '• Obra/centro de custo\n' : ''}${!fornecedor ? '• Fornecedor\n' : ''}Confirmar criação deste lançamento?`,
-      requerConfirmacao: true,
-      previas: [previa],
-      ferramentasUsadas: [],
-      fontes: []
-    };
+    return montarPreviaBaixaLancamento({ lancamento, valor, dataPagamento, dadosExtraidos });
   }
+  return montarPreviaNovoLancamento({ mensagem, dadosExtraidos, valor, dataPagamento, fornecedorNome, fornecedor, obra });
 }
 
 export async function processarComprovanteRecebimento(empresaId, mensagem, dadosExtraidos, perfil, permissoes) {
@@ -142,13 +149,7 @@ export async function processarComprovanteRecebimento(empresaId, mensagem, dados
       fontes: []
     };
   } else {
-    return {
-      resposta: 'Não consegui identificar a obra para este recebimento. Por favor, informe: "Obra [nome da obra]"',
-      requerConfirmacao: false,
-      previas: [],
-      ferramentasUsadas: [],
-      fontes: []
-    };
+    return respostaSimples('Não consegui identificar a obra para este recebimento. Por favor, informe: "Obra [nome da obra]"');
   }
 }
 

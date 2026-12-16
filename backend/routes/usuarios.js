@@ -11,6 +11,19 @@ import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 const router = express.Router();
 router.use(protect);
 
+function serializarUsuario(user, extras = {}) {
+  return {
+    id: user._id,
+    nome: user.nome,
+    email: user.email,
+    role: user.role,
+    ativo: user.ativo,
+    trocarSenha: user.trocarSenha,
+    obras: user.obras,
+    ...extras
+  };
+}
+
 router.get('/', adminOnly, async (req, res, next) => {
   try {
     const users = await User.find().sort({ nome: 1 }).limit(1000).select('-senha');
@@ -42,16 +55,7 @@ router.post('/', adminOnly, async (req, res, next) => {
       await User.findByIdAndDelete(user._id);
       throw err;
     }
-    res.status(201).json({
-      id: user._id,
-      nome: user.nome,
-      email: user.email,
-      role: user.role,
-      ativo: user.ativo,
-      trocarSenha: user.trocarSenha,
-      obras: user.obras,
-      conviteEnviado: true
-    });
+    res.status(201).json(serializarUsuario(user, { conviteEnviado: true }));
   } catch (err) {
     console.error('Falha ao criar convite de usuario:', err);
     next(err);
@@ -97,15 +101,7 @@ router.put('/:id', adminOnly, async (req, res, next) => {
     if (Array.isArray(payload.obras)) user.obras = payload.obras;
 
     await user.save();
-    res.json({
-      id: user._id,
-      nome: user.nome,
-      email: user.email,
-      role: user.role,
-      ativo: user.ativo,
-      trocarSenha: user.trocarSenha,
-      obras: user.obras
-    });
+    res.json(serializarUsuario(user));
   } catch (err) { next(err); }
 });
 

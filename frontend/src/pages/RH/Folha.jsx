@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../../api.js';
 import TabelaFolha from './folha/TabelaFolha.jsx';
+import { mensagemErroApi } from '../../utils/formulario.js';
 
 const meses = ['Janeiro', 'Feverdeiro', 'Marco', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
@@ -36,7 +37,7 @@ export default function Folha() {
       .catch((err) => {
         if (ativo) {
           setFolhas([]);
-          setErro(err.response?.data?.error || 'Nao foi possivel carregar a folha.');
+          setErro(mensagemErroApi(err, 'Nao foi possivel carregar a folha.'));
         }
       })
       .finally(() => { if (ativo) setCarregando(false); });

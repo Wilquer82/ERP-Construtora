@@ -14,7 +14,13 @@ beforeEach(() => {
   session.user = { role: 'admin', nome: 'Teste' };
   localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
-  api.get.mockImplementation(async (url) => ({ data: url.includes('status') ? { configured: false, provider: 'evolution' } : [] }));
+  api.get.mockImplementation(async (url) => ({
+    data: url.includes('status')
+      ? { configured: false, provider: 'evolution' }
+      : url === '/assistente/historico'
+        ? [{ id: 'msg-1', pergunta: 'Resumo do dia', resposta: 'Resumo de teste', status: 'respondida', origem: 'muse', fontes: [] }]
+        : []
+  }));
   api.post.mockResolvedValue({ data: { resposta: 'Resumo de teste', fontes: [] } });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -32,7 +38,8 @@ describe('Navegação e Assistente integrado', () => {
     expect(await screen.findByRole('button', { name: 'Enviar' })).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: 'Consultas e alertas' }));
     expect(screen.getByText('Resumo de teste').closest('[hidden]')).toBeNull();
-    expect(api.post.mock.calls.filter(([url]) => url === '/assistente/chat')).toHaveLength(1);
+    expect(api.get.mock.calls.filter(([url]) => url === '/assistente/historico')).toHaveLength(1);
+    expect(api.post.mock.calls.filter(([url]) => url === '/assistente/chat')).toHaveLength(0);
   });
 
   it('abre as configurações antigas dentro do Assistente com todas as ações administrativas', async () => {

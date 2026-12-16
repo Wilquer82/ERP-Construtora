@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../api.js';
 import TabelaRecebiveis from './recebiveis/TabelaRecebiveis.jsx';
 import { ModalRecebivel, ModalReceber, ModalResumoObra } from './recebiveis/ModaisRecebivel.jsx';
+import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazioRec = { 
   obra: '', contrato: '', medicao: '', dataMedicao: '', numeroNF: '',
@@ -59,7 +60,7 @@ export default function RecebiveisObra() {
 
   const abrirNovo = () => { 
     setEditando(null); 
-    setForm({ ...vazioRec, dataMedicao: new Date().toISOString().slice(0, 10) });
+    setForm({ ...vazioRec, dataMedicao: dataParaInput(new Date().toISOString()) });
     setModal(true); 
   };
   
@@ -68,10 +69,10 @@ export default function RecebiveisObra() {
     setForm({ 
       ...vazioRec, 
       ...r, 
-      obra: r.obra?._id || r.obra,
-      contrato: r.contrato?._id || r.contrato,
-      dataMedicao: r.dataMedicao?.slice(0, 10) || '',
-      dataRecebimento: r.dataRecebimento?.slice(0, 10) || ''
+      obra: idDe(r.obra, r.obra),
+      contrato: idDe(r.contrato, r.contrato),
+      dataMedicao: dataParaInput(r.dataMedicao),
+      dataRecebimento: dataParaInput(r.dataRecebimento)
     }); 
     if (r.obra) carregarContratos(r.obra);
     setModal(true); 
@@ -89,7 +90,7 @@ export default function RecebiveisObra() {
       else await api.post('/recebiveis-obra', payload);
       setModal(false); carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar.'));
     }
   };
 
@@ -102,9 +103,9 @@ export default function RecebiveisObra() {
   const abrirReceber = (r) => {
     setReceberItem(r);
     setReceberForm({ 
-      dataRecebimento: new Date().toISOString().slice(0, 10), 
+      dataRecebimento: dataParaInput(new Date().toISOString()), 
       valorRecebido: Number(r.valorMedicao) - Number(r.valorRecebido), 
-      contaBancaria: contasBancarias.find(c => c.ativa)?._id || '', 
+      contaBancaria: idDe(contasBancarias.find(c => c.ativa)), 
       comprovante: '' 
     });
     setModalReceber(true);
@@ -117,7 +118,7 @@ export default function RecebiveisObra() {
       setModalReceber(false);
       carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao registrar recebimento.');
+      setErro(mensagemErroApi(error, 'Erro ao registrar recebimento.'));
     }
   };
 

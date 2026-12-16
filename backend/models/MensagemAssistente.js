@@ -5,7 +5,11 @@ const mensagemAssistenteSchema = new mongoose.Schema({
   empresa: { type: mongoose.Schema.Types.ObjectId, ref: 'Empresa', index: true },
   usuario: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
   pergunta: { type: String, required: true },
-  resposta: { type: String, required: true },
+  // Na ponte com a Muse do cliente a mensagem nasce pendente, sem resposta.
+  resposta: { type: String, default: '' },
+  status: { type: String, enum: ['pendente', 'respondida'], default: 'respondida', index: true },
+  origem: { type: String, enum: ['assistente', 'muse'], default: 'assistente' },
+  respondidaEm: { type: Date },
   ferramentasUsadas: [{ type: String }],
   fontes: [{
     tipo: { type: String, required: true },

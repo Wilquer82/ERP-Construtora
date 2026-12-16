@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import HistoricoConsultas from './whatsapp/HistoricoConsultas.jsx';
 import ListaMensagensWhats from './whatsapp/ListaMensagensWhats.jsx';
 import FormularioEnvioWhats from './whatsapp/FormularioEnvioWhats.jsx';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 export default function WhatsApp() {
   const { user } = useAuth();
@@ -107,7 +108,7 @@ export default function WhatsApp() {
         }
       ]);
     } catch (error) {
-      setMensagens(prev => [...prev, { tipo: 'erro', texto: error.response?.data?.error || 'Erro ao executar prévias.', data: new Date() }]);
+      setMensagens(prev => [...prev, { tipo: 'erro', texto: mensagemErroApi(error, 'Erro ao executar prévias.'), data: new Date() }]);
     } finally {
       confirmandoRef.current.delete(confirmacaoId);
       setConfirmando(null);

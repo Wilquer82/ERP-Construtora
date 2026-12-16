@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../api.js';
 import { fmtMoeda, fmtData } from '../api.js';
 import BadgeAtivo from '../components/BadgeAtivo.jsx';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 const vazioEmp = { nome: '', cpfCnpj: '', telefone: '', email: '', endereco: '', observacoes: '', ativo: true };
 
@@ -32,7 +33,7 @@ export default function Empreiteiros() {
       else await api.post('/empreiteiros', form);
       setModal(false); carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar.'));
     }
   };
 

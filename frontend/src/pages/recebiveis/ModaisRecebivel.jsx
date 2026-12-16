@@ -1,6 +1,7 @@
 import { fmtMoeda, fmtData } from '../../api.js';
 import OpcoesContasBancarias from '../../components/OpcoesContasBancarias.jsx';
 import { formatStatus, statusColors } from './statusRecebivel.js';
+import { STATUS_RECEBIVEL } from '../../utils/status.js';
 
 export function ModalRecebivel({ editando, form, setForm, obras, contratos, carregarContratos, onFechar, salvar }) {
   return (
@@ -29,11 +30,7 @@ export function ModalRecebivel({ editando, form, setForm, obras, contratos, carr
                 <div className="campo"><label>Valor Recebido (R$)</label><input type="number" step="0.01" value={form.valorRecebido} onChange={e => setForm({...form, valorRecebido: e.target.value})} /></div>
                 <div className="campo"><label>Status</label>
                   <select value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
-                    <option value="pendente">Pendente</option>
-                    <option value="faturado">Faturado</option>
-                    <option value="recebido_parcial">Recebido Parcial</option>
-                    <option value="recebido_total">Recebido Total</option>
-                    <option value="cancelado">Cancelado</option>
+                    {STATUS_RECEBIVEL.map(s => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
                   </select>
                 </div>
                 <div className="campo"><label>Arquivo Medição (URL)</label><input value={form.arquivoMedicao} onChange={e => setForm({...form, arquivoMedicao: e.target.value})} /></div>

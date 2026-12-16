@@ -4,6 +4,7 @@ import { exportarFinanceiroCsv, exportarFinanceiroExcel } from '../utils/exporte
 import ResumoFinanceiro from './financeiro/ResumoFinanceiro.jsx';
 import TabelaLancamentos from './financeiro/TabelaLancamentos.jsx';
 import { ModalContaBancaria, ModalBaixa, ModalExtrato, ModalLancamento } from './financeiro/ModaisFinanceiro.jsx';
+import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazio = { tipo: 'pagar', descricao: '', categoria: '', valor: 0, dataVencimento: '', status: 'pendente', obra: '', cliente: '', fornecedor: '', formaPagamento: '', observacoes: '' };
 
@@ -22,7 +23,7 @@ export default function Financeiro() {
   const [extrato, setExtrato] = useState(null);
   const [baixaAtual, setBaixaAtual] = useState(null);
   const [contaBaixa, setContaBaixa] = useState('');
-  const [dataBaixa, setDataBaixa] = useState(new Date().toISOString().slice(0, 10));
+  const [dataBaixa, setDataBaixa] = useState(dataParaInput(new Date().toISOString()));
   const [mesExportacao, setMesExportacao] = useState(new Date().toISOString().slice(0, 7));
   const [erro, setErro] = useState('');
 
@@ -41,10 +42,10 @@ export default function Financeiro() {
       setObras(obrasResponse.data);
       setClientes(clientesResponse.data);
       setBancos(bancosResponse.data);
-      setContaBaixa((atual) => atual || bancosResponse.data.contas.find((conta) => conta.ativa)?._id || '');
+      setContaBaixa((atual) => atual || idDe(bancosResponse.data.contas.find((conta) => conta.ativa)));
       setErro('');
     } catch (error) {
-      setErro(error.response?.data?.error || 'Não foi possível carregar o financeiro e as contas bancárias.');
+      setErro(mensagemErroApi(error, 'Não foi possível carregar o financeiro e as contas bancárias.'));
     }
   };
   useEffect(() => { carregar(); }, [filtroTipo, filtroStatus]);
@@ -54,7 +55,7 @@ export default function Financeiro() {
   const abrirNovo = () => { setEditando(null); setForm(vazio); setModal(true); };
   const abrirEdicao = (l) => {
     setEditando(l._id);
-    setForm({ ...vazio, ...l, obra: l.obra?._id || '', cliente: l.cliente?._id || '', dataVencimento: l.dataVencimento?.slice(0, 10) || '' });
+    setForm({ ...vazio, ...l, obra: idDe(l.obra), cliente: idDe(l.cliente), dataVencimento: dataParaInput(l.dataVencimento) });
     setModal(true);
   };
 
@@ -67,14 +68,14 @@ export default function Financeiro() {
       else await api.post('/financeiro', payload);
       setModal(false); carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Não foi possível salvar o lançamento.');
+      setErro(mensagemErroApi(error, 'Não foi possível salvar o lançamento.'));
     }
   };
 
   const baixar = (lancamento) => {
     setBaixaAtual(lancamento);
-    setDataBaixa(new Date().toISOString().slice(0, 10));
-    setContaBaixa(bancos.contas.find((conta) => conta.ativa)?._id || '');
+    setDataBaixa(dataParaInput(new Date().toISOString()));
+    setContaBaixa(idDe(bancos.contas.find((conta) => conta.ativa)));
   };
 
   const confirmarBaixa = async (e) => {
@@ -84,7 +85,7 @@ export default function Financeiro() {
       setBaixaAtual(null);
       await carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Não foi possível conciliar a baixa.');
+      setErro(mensagemErroApi(error, 'Não foi possível conciliar a baixa.'));
     }
   };
 
@@ -96,7 +97,7 @@ export default function Financeiro() {
       setModalConta(false);
       await carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Não foi possível cadastrar a conta bancária.');
+      setErro(mensagemErroApi(error, 'Não foi possível cadastrar a conta bancária.'));
     }
   };
 
@@ -105,7 +106,7 @@ export default function Financeiro() {
       const resposta = await api.get(`/contas-bancarias/${conta._id}/movimentos`);
       setExtrato({ conta, movimentos: resposta.data });
     } catch (error) {
-      setErro(error.response?.data?.error || 'Não foi possível carregar o extrato bancário.');
+      setErro(mensagemErroApi(error, 'Não foi possível carregar o extrato bancário.'));
     }
   };
 
@@ -125,7 +126,7 @@ export default function Financeiro() {
       else exportarFinanceiroCsv(resposta.data);
       setErro('');
     } catch (error) {
-      setErro(error.response?.data?.error || 'Não foi possível exportar o financeiro do mês.');
+      setErro(mensagemErroApi(error, 'Não foi possível exportar o financeiro do mês.'));
     }
   };
 

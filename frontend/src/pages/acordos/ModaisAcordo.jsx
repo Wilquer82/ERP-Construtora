@@ -1,3 +1,5 @@
+import CampoCentroCusto from '../../components/CampoCentroCusto.jsx';
+
 export function ModalAcordo({ editando, form, setForm, fornecedores, obras, onFechar, salvar }) {
   return (
         <div className="modal-fundo" onClick={() => onFechar()}>
@@ -12,12 +14,7 @@ export function ModalAcordo({ editando, form, setForm, fornecedores, obras, onFe
                     {fornecedores.map(f => <option key={f._id} value={f._id}>{f.nome} ({f.razaoSocial || f.documento})</option>)}
                   </select>
                 </div>
-                <div className="campo"><label>Obra/Centro de Custo</label>
-                  <select value={form.centroCusto} onChange={e => setForm({...form, centroCusto: e.target.value})}>
-                    <option value="">—</option>
-                    {obras.map(o => <option key={o._id} value={o._id}>{o.nome}</option>)}
-                  </select>
-                </div>
+                <CampoCentroCusto form={form} setForm={setForm} obras={obras} />
                 <div className="campo"><label>Observações</label><textarea value={form.observacoes} onChange={e => setForm({...form, observacoes: e.target.value})} /></div>
               </div>
               <div className="modal-acoes">
@@ -39,12 +36,7 @@ export function ModalDebito({ debitoForm, setDebitoForm, obras, onFechar, salvar
               <div className="form-grid">
                 <div className="campo"><label>Valor *</label><input required type="number" step="0.01" value={debitoForm.valor} onChange={e => setDebitoForm({...debitoForm, valor: e.target.value})} /></div>
                 <div className="campo"><label>Vencimento *</label><input required type="date" value={debitoForm.vencimento} onChange={e => setDebitoForm({...debitoForm, vencimento: e.target.value})} /></div>
-                <div className="campo"><label>Obra</label>
-                  <select value={debitoForm.centroCusto} onChange={e => setDebitoForm({...debitoForm, centroCusto: e.target.value})}>
-                    <option value="">—</option>
-                    {obras.map(o => <option key={o._id} value={o._id}>{o.nome}</option>)}
-                  </select>
-                </div>
+                <CampoCentroCusto form={debitoForm} setForm={setDebitoForm} obras={obras} label="Obra" />
                 <div className="campo"><label>Situação</label>
                   <select value={debitoForm.situacao} onChange={e => setDebitoForm({...debitoForm, situacao: e.target.value})}>
                     <option value="atrasado">Atrasado</option>

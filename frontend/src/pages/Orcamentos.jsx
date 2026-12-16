@@ -3,6 +3,7 @@ import api from '../api.js';
 import { exportarOrcamentosCsv, exportarOrcamentosExcel } from '../utils/exporters.js';
 import TabelaOrcamentos from './orcamentos/TabelaOrcamentos.jsx';
 import ModalOrcamento from './orcamentos/ModalOrcamento.jsx';
+import { idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const itemVazio = { descricao: '', unidade: 'und', quantidade: 1, custoUnitario: 0, materialVinculado: '', etapa: '' };
 const vazio = { obra: '', cliente: '', descricao: '', itens: [{ ...itemVazio }], desconto: 0, acrescimo: 0, status: 'rascunho', validadeDias: 30 };
@@ -42,12 +43,12 @@ export default function Orcamentos() {
     setForm({
       ...vazio,
       ...o,
-      obra: o.obra?._id || o.obra || '',
-      cliente: o.cliente?._id || o.cliente || '',
+      obra: idDe(o.obra, o.obra || ''),
+      cliente: idDe(o.cliente, o.cliente || ''),
       itens: o.itens.length ? o.itens.map((it) => ({
         ...it,
-        materialVinculado: it.materialVinculado?._id || it.materialVinculado || '',
-        etapa: it.etapa?._id || it.etapa || ''
+        materialVinculado: idDe(it.materialVinculado, it.materialVinculado || ''),
+        etapa: idDe(it.etapa, it.etapa || '')
       })) : [{ ...itemVazio }]
     });
     setModal(true);
@@ -61,7 +62,7 @@ export default function Orcamentos() {
       else await api.post('/orcamentos', payload);
       setModal(false); carregar();
     } catch (error) {
-      window.alert(error.response?.data?.error || 'Não foi possível salvar o orçamento.');
+      window.alert(mensagemErroApi(error, 'Não foi possível salvar o orçamento.'));
     }
   };
 
@@ -82,7 +83,7 @@ export default function Orcamentos() {
       await api.post(`/orcamentos/${id}/gerar-contrato`, { numeroParcelas: parcelas, dataPrimeiroVencimento });
       carregar();
     } catch (error) {
-      window.alert(error.response?.data?.error || 'Não foi possível gerar o contrato e suas parcelas.');
+      window.alert(mensagemErroApi(error, 'Não foi possível gerar o contrato e suas parcelas.'));
     }
   };
 

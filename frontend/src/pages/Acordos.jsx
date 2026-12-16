@@ -3,6 +3,7 @@ import api from '../api.js';
 import DetalhesAcordo from './acordos/DetalhesAcordo.jsx';
 import ListaAcordos from './acordos/ListaAcordos.jsx';
 import { ModalAcordo, ModalDebito, ModalParcela, ModalGerarParcelas } from './acordos/ModaisAcordo.jsx';
+import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazioAcd = { fornecedor: '', fornecedorVinculado: '', centroCusto: '', observacoes: '' };
 const vazioDebito = { valor: 0, vencimento: '', centroCusto: '', situacao: 'atrasado', numeroDocumento: '', documento: '' };
@@ -53,8 +54,8 @@ export default function Acordos() {
     setForm({ 
       ...vazioAcd, 
       ...a, 
-      fornecedorVinculado: a.fornecedorVinculado?._id || a.fornecedorVinculado,
-      centroCusto: a.centroCusto?._id || a.centroCusto
+      fornecedorVinculado: idDe(a.fornecedorVinculado, a.fornecedorVinculado),
+      centroCusto: idDe(a.centroCusto, a.centroCusto)
     }); 
     setModal(true); 
   };
@@ -77,7 +78,7 @@ export default function Acordos() {
       else await api.post('/acordos', form);
       setModal(false); carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar.'));
     }
   };
 
@@ -89,7 +90,7 @@ export default function Acordos() {
 
   // DEBITOS
   const abrirNovoDebito = () => {
-    setDebitoForm({ ...vazioDebito, centroCusto: acordoAtual?.acordo?.centroCusto?._id || acordoAtual?.acordo?.centroCusto || '', vencimento: new Date().toISOString().slice(0, 10) });
+    setDebitoForm({ ...vazioDebito, centroCusto: idDe(acordoAtual?.acordo?.centroCusto, acordoAtual?.acordo?.centroCusto || ''), vencimento: dataParaInput(new Date().toISOString()) });
     setModalDebito(true);
   };
 
@@ -101,7 +102,7 @@ export default function Acordos() {
       setModalDebito(false);
       await verDetalhes(acordoAtual.acordo);
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar débito.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar débito.'));
     }
   };
 
@@ -113,7 +114,7 @@ export default function Acordos() {
 
   // PARCELAS
   const abrirNovaParcela = () => {
-    setParcelaForm({ ...vazioParcela, dataVencimento: new Date().toISOString().slice(0, 10) });
+    setParcelaForm({ ...vazioParcela, dataVencimento: dataParaInput(new Date().toISOString()) });
     setModalParcela(true);
   };
 
@@ -125,14 +126,14 @@ export default function Acordos() {
       setModalParcela(false);
       await verDetalhes(acordoAtual.acordo);
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar parcela.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar parcela.'));
     }
   };
 
   const abrirGerarParcelas = () => {
     setGerarForm({ 
       numeroParcelas: 1, 
-      dataPrimeiroVencimento: new Date().toISOString().slice(0, 10), 
+      dataPrimeiroVencimento: dataParaInput(new Date().toISOString()), 
       valorParcela: (resumo?.valorTotalAcordo || 0) > 0 ? resumo.valorTotalAcordo : 0 
     });
     setModalGerarParcelas(true);
@@ -146,12 +147,12 @@ export default function Acordos() {
       setModalGerarParcelas(false);
       await verDetalhes(acordoAtual.acordo);
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao gerar parcelas.');
+      setErro(mensagemErroApi(error, 'Erro ao gerar parcelas.'));
     }
   };
 
   const baixarParcela = async (parcela) => {
-    const dataPagamento = window.prompt('Data do pagamento (YYYY-MM-DD):', new Date().toISOString().slice(0, 10));
+    const dataPagamento = window.prompt('Data do pagamento (YYYY-MM-DD):', dataParaInput(new Date().toISOString()));
     if (!dataPagamento) return;
     const contaBancaria = window.prompt('ID da conta bancária (opcional):');
     try {

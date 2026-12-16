@@ -3,6 +3,7 @@ import api from '../api.js';
 import ResumoCheques from './cheques/ResumoCheques.jsx';
 import TabelaCheques from './cheques/TabelaCheques.jsx';
 import { ModalCheque, ModalBaixaCheque } from './cheques/ModaisCheque.jsx';
+import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazioCh = { 
   numeroFolha: '', banco: '', agencia: '', conta: '', favorecido: '', cpfCnpjFavorecido: '',
@@ -50,10 +51,10 @@ export default function Cheques() {
     setForm({ 
       ...vazioCh, 
       ...c, 
-      centroCusto: c.centroCusto?._id || c.centroCusto,
-      contaBancaria: c.contaBancaria?._id || c.contaBancaria,
-      dataVencimento: c.dataVencimento?.slice(0, 10) || '',
-      dataPagamento: c.dataPagamento?.slice(0, 10) || ''
+      centroCusto: idDe(c.centroCusto, c.centroCusto),
+      contaBancaria: idDe(c.contaBancaria, c.contaBancaria),
+      dataVencimento: dataParaInput(c.dataVencimento),
+      dataPagamento: dataParaInput(c.dataPagamento)
     }); 
     setModal(true); 
   };
@@ -66,7 +67,7 @@ export default function Cheques() {
       else await api.post('/cheques', payload);
       setModal(false); carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar.'));
     }
   };
 
@@ -78,7 +79,7 @@ export default function Cheques() {
 
   const abrirBaixa = (c) => {
     setChequeBaixa(c);
-    setBaixaForm({ dataPagamento: new Date().toISOString().slice(0, 10), contaBancaria: '', lancamentoId: '' });
+    setBaixaForm({ dataPagamento: dataParaInput(new Date().toISOString()), contaBancaria: '', lancamentoId: '' });
     setModalBaixa(true);
   };
 
@@ -89,7 +90,7 @@ export default function Cheques() {
       setModalBaixa(false);
       carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao baixar cheque.');
+      setErro(mensagemErroApi(error, 'Erro ao baixar cheque.'));
     }
   };
 

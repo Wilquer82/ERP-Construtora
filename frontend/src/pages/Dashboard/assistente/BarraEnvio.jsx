@@ -1,3 +1,5 @@
+import { estiloInput } from './estilos.js';
+
 const PERGUNTAS_RAPIDAS = [
   'Quais contas vencem essa semana?',
   'O que está atrasado?',
@@ -49,16 +51,7 @@ export default function BarraEnvio({ carregando, mensagem, setMensagem, handleKe
           placeholder="Pergunte sobre prazos, contas, obras, documentos... ou envie uma foto de nota"
           disabled={carregando}
           rows={2}
-          style={{
-            flex: 1,
-            background: 'var(--fundo-input)',
-            border: '1px solid var(--borda)',
-            borderRadius: 8,
-            padding: '8px 12px',
-            color: 'var(--texto)',
-            fontSize: 14,
-            resize: 'vertical'
-          }}
+          style={{ ...estiloInput, resize: 'vertical' }}
         />
         <button
           type="button"

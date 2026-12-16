@@ -3,6 +3,7 @@ import api from '../api.js';
 import DetalhesReembolso from './reembolsos/DetalhesReembolso.jsx';
 import ListaReembolsos from './reembolsos/ListaReembolsos.jsx';
 import { ModalReembolso, ModalItemReembolso, ModalPagamentoReembolso } from './reembolsos/ModaisReembolso.jsx';
+import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazioRemb = { beneficiario: '', documento: '', centroCusto: '', observacoes: '' };
 const vazioItem = { dataDespesa: '', valor: 0, centroCusto: '', categoria: '', descricao: '', comprovante: '' };
@@ -46,7 +47,7 @@ export default function Reembolsos() {
   const abrirNovo = () => { setEditando(null); setForm(vazioRemb); setModal(true); };
   const abrirEdicao = (r) => { 
     setEditando(r._id); 
-    setForm({ ...vazioRemb, ...r, centroCusto: r.centroCusto?._id || r.centroCusto || '' }); 
+    setForm({ ...vazioRemb, ...r, centroCusto: idDe(r.centroCusto, r.centroCusto || '') }); 
     setModal(true); 
   };
 
@@ -66,7 +67,7 @@ export default function Reembolsos() {
       else await api.post('/reembolsos', form);
       setModal(false); carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar.'));
     }
   };
 
@@ -80,13 +81,13 @@ export default function Reembolsos() {
   const abrirNovoItem = (reembolso) => {
     setReembolsoAtual(reembolso);
     setItemEditando(null);
-    setItemForm({ ...vazioItem, centroCusto: reembolso.centroCusto?._id || reembolso.centroCusto || '', dataDespesa: new Date().toISOString().slice(0, 10) });
+    setItemForm({ ...vazioItem, centroCusto: idDe(reembolso.centroCusto, reembolso.centroCusto || ''), dataDespesa: dataParaInput(new Date().toISOString()) });
     setModalItem(true);
   };
 
   const abrirEdicaoItem = (item) => {
     setItemEditando(item._id);
-    setItemForm({ ...vazioItem, ...item, centroCusto: item.centroCusto?._id || item.centroCusto || '', dataDespesa: item.dataDespesa?.slice(0, 10) || '' });
+    setItemForm({ ...vazioItem, ...item, centroCusto: idDe(item.centroCusto, item.centroCusto || ''), dataDespesa: dataParaInput(item.dataDespesa) });
     setModalItem(true);
   };
 
@@ -102,7 +103,7 @@ export default function Reembolsos() {
       setModalItem(false);
       await verDetalhes(reembolsoAtual);
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar item.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar item.'));
     }
   };
 
@@ -127,10 +128,10 @@ export default function Reembolsos() {
     setReembolsoAtual(reembolso);
     setPagamentoForm({ 
       itemReembolso: '', 
-      dataPagamento: new Date().toISOString().slice(0, 10), 
+      dataPagamento: dataParaInput(new Date().toISOString()), 
       valor: 0, 
-      empresaPagadora: empresas[0]?._id || '', 
-      contaBancaria: contasBancarias.find(c => c.ativa)?._id || '', 
+      empresaPagadora: idDe(empresas[0]), 
+      contaBancaria: idDe(contasBancarias.find(c => c.ativa)), 
       comprovante: '', 
       observacao: '' 
     });
@@ -145,7 +146,7 @@ export default function Reembolsos() {
       setModalPagamento(false);
       await verDetalhes(reembolsoAtual);
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar pagamento.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar pagamento.'));
     }
   };
 

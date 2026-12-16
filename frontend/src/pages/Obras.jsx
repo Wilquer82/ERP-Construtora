@@ -5,6 +5,7 @@ import { isOnline, saveMedicaoOffline, getUnsyncedMedicoes, syncMedicoesOffline,
 import TabelaObras from './obras/TabelaObras.jsx';
 import ModalEtapasObra from './obras/ModalEtapasObra.jsx';
 import ModalObra from './obras/ModalObra.jsx';
+import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazio = { codigo: '', nome: '', descricao: '', endereco: '', cidade: '', uf: '', cliente: '', status: 'planejamento', valorOrcamento: 0, dataInicio: '', dataPrevisaoFim: '', responsavel: '' };
 
@@ -19,7 +20,7 @@ export default function Obras() {
   const [etapas, setEtapas] = useState([]);
   const [medicoes, setMedicoes] = useState([]);
   const [etapaForm, setEtapaForm] = useState({ descricao: '', unidade: 'un', quantidadeTotal: '', precoUnitario: '' });
-  const [medicaoForm, setMedicaoForm] = useState({ etapa: '', quantidade: '', data: new Date().toISOString().slice(0, 10), observacao: '' });
+  const [medicaoForm, setMedicaoForm] = useState({ etapa: '', quantidade: '', data: dataParaInput(new Date().toISOString()), observacao: '' });
   const [medicaoAtual, setMedicaoAtual] = useState(null);
   const [sugestoesEstoque, setSugestoesEstoque] = useState([]);
   const [baixasConcluidas, setBaixasConcluidas] = useState([]);
@@ -74,14 +75,14 @@ export default function Obras() {
     delete dadosObra.valorOrcamentoComparativo;
     delete dadosObra.valorConsumido;
     setEditando(o._id);
-    setForm({ ...vazio, ...dadosObra, cliente: o.cliente?._id || '', dataInicio: o.dataInicio ? o.dataInicio.slice(0, 10) : '', dataPrevisaoFim: o.dataPrevisaoFim ? o.dataPrevisaoFim.slice(0, 10) : '' });
+    setForm({ ...vazio, ...dadosObra, cliente: idDe(o.cliente), dataInicio: dataParaInput(o.dataInicio), dataPrevisaoFim: dataParaInput(o.dataPrevisaoFim) });
     setModal(true);
   };
 
   const abrirEtapas = async (obra) => {
     setObraEtapas(obra);
     setEtapaForm({ descricao: '', unidade: 'un', quantidadeTotal: '', precoUnitario: '' });
-    setMedicaoForm({ etapa: '', quantidade: '', data: new Date().toISOString().slice(0, 10), observacao: '' });
+    setMedicaoForm({ etapa: '', quantidade: '', data: dataParaInput(new Date().toISOString()), observacao: '' });
     setMedicaoAtual(null);
      setSugestoesEstoque([]);
      setBaixasConcluidas([]);
@@ -99,7 +100,7 @@ export default function Obras() {
        if (offlineFiltradas.length > 0) {
          setMedicoes(offlineFiltradas);
        }
-       setErroEtapas(error.response?.data?.error || 'Nao foi possivel carregar etapas e medicoes.');
+       setErroEtapas(mensagemErroApi(error, 'Nao foi possivel carregar etapas e medicoes.'));
      }
    };
 
@@ -115,7 +116,7 @@ export default function Obras() {
       setEtapas((atuais) => [...atuais, resposta.data]);
       setEtapaForm({ descricao: '', unidade: 'un', quantidadeTotal: '', precoUnitario: '' });
     } catch (error) {
-      setErroEtapas(error.response?.data?.error || 'Não foi possível salvar a etapa.');
+      setErroEtapas(mensagemErroApi(error, 'Não foi possível salvar a etapa.'));
     }
   };
 
@@ -159,7 +160,7 @@ export default function Obras() {
       setMedicaoForm((atual) => ({ ...atual, quantidade: '', observacao: '' }));
       carregar();
     } catch (error) {
-      setErroEtapas(error.response?.data?.error || 'Não foi possível registrar a medição.');
+      setErroEtapas(mensagemErroApi(error, 'Não foi possível registrar a medição.'));
     }
   };
 
@@ -170,7 +171,7 @@ export default function Obras() {
       await api.post(`/medicoes/${medicaoAtual._id}/baixa-estoque`, { material: sugestao.material });
       setBaixasConcluidas((atuais) => [...atuais, String(sugestao.material)]);
     } catch (error) {
-      setErroEtapas(error.response?.data?.error || 'Não foi possível dar baixa no estoque.');
+      setErroEtapas(mensagemErroApi(error, 'Não foi possível dar baixa no estoque.'));
     }
   };
 
@@ -179,7 +180,7 @@ export default function Obras() {
       const resposta = await api.get(`/obras/${obra._id}/relatorio`, { params: periodoRelatorio });
       exportarRelatorioObraPdf(resposta.data);
     } catch (error) {
-      window.alert(error.response?.data?.error || 'Não foi possível gerar o relatório da obra.');
+      window.alert(mensagemErroApi(error, 'Não foi possível gerar o relatório da obra.'));
     }
   };
 

@@ -22,7 +22,9 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    const url = err.config?.url || '';
+    const rotaPublica = ['/auth/login', '/auth/esqueci-senha', '/auth/reset-senha'].some((r) => url.includes(r));
+    if (err.response?.status === 401 && !rotaPublica) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       window.location.href = '/login';

@@ -5,6 +5,7 @@ import Lancamento from '../models/Lancamento.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
 import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
+import { baixarLancamentoComDebito } from '../services/baixaLancamento.js';
 
 const router = express.Router();
 router.use(protect);
@@ -103,33 +104,7 @@ router.post('/cheques/:id/baixar', adminOnly, async (req, res, next) => {
         const lancamento = await Lancamento.findById(cheque.lancamentoVinculado).session(session);
         if (lancamento && !lancamento.movimentoBancario && contaBancaria) {
           // Baixa o lancamento
-          const conta = await Cheque.db.model('ContaBancaria').findOne({ _id: contaBancaria, ativa: true }).session(session);
-          if (!conta) throw new Error('Conta bancaria inexistente ou inativa');
-          
-          const tipoMovimento = 'debito';
-          const saldoAtualizado = await Cheque.db.model('ContaBancaria').findOneAndUpdate(
-            { _id: conta._id, saldoAtual: { $gte: cheque.valor } },
-            { $inc: { saldoAtual: -cheque.valor } },
-            { new: true, runValidators: true, session }
-          );
-          if (!saldoAtualizado) throw new Error('Saldo bancario insuficiente');
-
-          const MovimentoBancario = Cheque.db.model('MovimentoBancario');
-          const movimento = new MovimentoBancario({
-            contaBancaria: conta._id,
-            lancamento: lancamento._id,
-            tipo: tipoMovimento,
-            valor: cheque.valor,
-            data: dataPgto,
-            descricao: lancamento.descricao
-          });
-          await movimento.save({ session });
-
-          lancamento.status = 'pago';
-          lancamento.dataPagamento = dataPgto;
-          lancamento.contaBancaria = conta._id;
-          lancamento.movimentoBancario = movimento._id;
-          await lancamento.save({ session });
+          await baixarLancamentoComDebito({ session, lancamento, contaBancariaId: contaBancaria, valor: cheque.valor, dataPgto });
         }
         
         cheque.status = 'pago';
@@ -167,33 +142,7 @@ router.post('/cheques/:id/baixar', adminOnly, async (req, res, next) => {
 
       // Baixa o lancamento se conta informada
       if (contaBancaria) {
-        const conta = await Cheque.db.model('ContaBancaria').findOne({ _id: contaBancaria, ativa: true }).session(session);
-        if (!conta) throw new Error('Conta bancaria inexistente ou inativa');
-        
-        const tipoMovimento = 'debito';
-        const saldoAtualizado = await Cheque.db.model('ContaBancaria').findOneAndUpdate(
-          { _id: conta._id, saldoAtual: { $gte: cheque.valor } },
-          { $inc: { saldoAtual: -cheque.valor } },
-          { new: true, runValidators: true, session }
-        );
-        if (!saldoAtualizado) throw new Error('Saldo bancario insuficiente');
-
-        const MovimentoBancario = Cheque.db.model('MovimentoBancario');
-        const movimento = new MovimentoBancario({
-          contaBancaria: conta._id,
-          lancamento: lancamento._id,
-          tipo: tipoMovimento,
-          valor: cheque.valor,
-          data: dataPgto,
-          descricao: lancamento.descricao
-        });
-        await movimento.save({ session });
-
-        lancamento.status = 'pago';
-        lancamento.dataPagamento = dataPgto;
-        lancamento.contaBancaria = conta._id;
-        lancamento.movimentoBancario = movimento._id;
-        await lancamento.save({ session });
+        await baixarLancamentoComDebito({ session, lancamento, contaBancariaId: contaBancaria, valor: cheque.valor, dataPgto });
       }
 
       resposta = cheque;

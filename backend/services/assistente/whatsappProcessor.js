@@ -54,16 +54,32 @@ FORMATO DE RESPOSTA QUANDO É SÓ CONSULTA:
   "fontes": []
 }`;
 
-function extrairIntencao(mensagem) {
+// Ordem importa: a primeira intencao com substring presente vence
+// (ex.: 'boleto de reembolso' e contas_pagar). Sem normalizar acento.
+const INTENCOES_POR_PALAVRA = [
+  [['pagar', 'venc', 'conta', 'boleto'], 'contas_pagar'],
+  [['receber', 'recebimento', 'nf', 'nota fiscal'], 'contas_receber'],
+  [['reembolso', 'reembolsar'], 'reembolso'],
+  [['cheque', 'folha'], 'cheque'],
+  [['acordo', 'parcela', 'negoci'], 'acordo'],
+  [['obra', 'medição', 'medicao', 'recebivel'], 'recebivel_obra'],
+  [['resumo', 'dia', 'hoje', 'amanhã', 'amanha'], 'resumo_dia']
+];
+
+export function extrairIntencao(mensagem) {
   const msg = mensagem.toLowerCase();
-  if (msg.includes('pagar') || msg.includes('venc') || msg.includes('conta') || msg.includes('boleto')) return 'contas_pagar';
-  if (msg.includes('receber') || msg.includes('recebimento') || msg.includes('nf') || msg.includes('nota fiscal')) return 'contas_receber';
-  if (msg.includes('reembolso') || msg.includes('reembolsar')) return 'reembolso';
-  if (msg.includes('cheque') || msg.includes('folha')) return 'cheque';
-  if (msg.includes('acordo') || msg.includes('parcela') || msg.includes('negoci')) return 'acordo';
-  if (msg.includes('obra') || msg.includes('medição') || msg.includes('medicao') || msg.includes('recebivel')) return 'recebivel_obra';
-  if (msg.includes('resumo') || msg.includes('dia') || msg.includes('hoje') || msg.includes('amanhã') || msg.includes('amanha')) return 'resumo_dia';
-  return 'consulta_geral';
+  const encontrada = INTENCOES_POR_PALAVRA.find(([palavras]) => palavras.some((p) => msg.includes(p)));
+  return encontrada ? encontrada[1] : 'consulta_geral';
+}
+
+// Escolhe o extrator do anexo pela ordem: boleto, NF, cheque, PIX, generica.
+// Includes sao case-sensitive, como no comportamento atual.
+export function selecionarExtrator(anexo, mensagem) {
+  if (anexo.type === 'document' || mensagem.includes('boleto')) return processarImagemBoleto;
+  if (anexo.type === 'image' || mensagem.includes('nota') || mensagem.includes('nf')) return processarImagemNF;
+  if (mensagem.includes('cheque')) return processarImagemCheque;
+  if (mensagem.includes('pix')) return processarImagemPIX;
+  return processarImagemGenerica;
 }
 
 export async function processarMensagemIA({ empresaId, usuarioWhatsAppId, mensagem, perfil, permissoes, anexo }) {
@@ -73,17 +89,7 @@ export async function processarMensagemIA({ empresaId, usuarioWhatsAppId, mensag
   let dadosExtraidos = null;
   if (anexo?.url) {
     try {
-      if (anexo.type === 'document' || mensagem.includes('boleto')) {
-        dadosExtraidos = await processarImagemBoleto(anexo.url);
-      } else if (anexo.type === 'image' || mensagem.includes('nota') || mensagem.includes('nf')) {
-        dadosExtraidos = await processarImagemNF(anexo.url);
-      } else if (mensagem.includes('cheque')) {
-        dadosExtraidos = await processarImagemCheque(anexo.url);
-      } else if (mensagem.includes('pix')) {
-        dadosExtraidos = await processarImagemPIX(anexo.url);
-      } else {
-        dadosExtraidos = await processarImagemGenerica(anexo.url);
-      }
+      dadosExtraidos = await selecionarExtrator(anexo, mensagem)(anexo.url);
       
       // Salva arquivo
       await ArquivoDocumento.create({

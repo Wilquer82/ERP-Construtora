@@ -1,4 +1,5 @@
 import { fmtMoeda, fmtData } from '../../api.js';
+import { STATUS_CHEQUE } from '../../utils/status.js';
 
 const statusColors = {
   em_dia: 'sucesso',
@@ -15,11 +16,7 @@ export default function TabelaCheques({ lista, filtroStatus, setFiltroStatus, ab
         <div className="campo"><label>Status</label>
           <select value={filtroStatus} onChange={e => setFiltroStatus(e.target.value)}>
             <option value="">Todos</option>
-            <option value="em_dia">Em dia</option>
-            <option value="pago">Pago</option>
-            <option value="em_atraso">Em atraso</option>
-            <option value="devolvido">Devolvido</option>
-            <option value="sustado">Sustado</option>
+            {STATUS_CHEQUE.map(s => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
           </select>
         </div>
       </div>

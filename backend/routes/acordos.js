@@ -7,9 +7,22 @@ import Lancamento from '../models/Lancamento.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
 import { naoEncontrado } from '../utils/respostas.js';
+import { baixarLancamentoComDebito } from '../services/baixaLancamento.js';
 
 const router = express.Router();
 router.use(protect);
+
+// Atualiza valor pago e status do acordo a partir das parcelas pagas.
+async function atualizarValorPagoAcordo(session, acordoId) {
+  const acordo = await Acordo.findById(acordoId).session(session);
+  if (acordo) {
+    const parcelasPagas = await ParcelaAcordo.find({ acordo: acordoId, status: 'pago' }).session(session);
+    const valorPago = parcelasPagas.reduce((acc, p) => acc + Number(p.valor || 0), 0);
+    acordo.valorPago = valorPago;
+    acordo.status = valorPago >= acordo.valorTotalAcordo ? 'quitado' : 'ativo';
+    await acordo.save({ session });
+  }
+}
 
 // ACORDOS
 router.get('/acordos', async (req, res, next) => {
@@ -270,33 +283,7 @@ router.post('/parcelas-acordo/:id/baixar', adminOnly, async (req, res, next) => 
       if (parcela.lancamentoVinculado) {
         const lancamento = await Lancamento.findById(parcela.lancamentoVinculado).session(session);
         if (lancamento && !lancamento.movimentoBancario && contaBancaria) {
-          const conta = await ParcelaAcordo.db.model('ContaBancaria').findOne({ _id: contaBancaria, ativa: true }).session(session);
-          if (!conta) throw new Error('Conta bancaria inexistente ou inativa');
-          
-          const tipoMovimento = 'debito';
-          const saldoAtualizado = await ParcelaAcordo.db.model('ContaBancaria').findOneAndUpdate(
-            { _id: conta._id, saldoAtual: { $gte: parcela.valor } },
-            { $inc: { saldoAtual: -parcela.valor } },
-            { new: true, runValidators: true, session }
-          );
-          if (!saldoAtualizado) throw new Error('Saldo bancario insuficiente');
-
-          const MovimentoBancario = ParcelaAcordo.db.model('MovimentoBancario');
-          const movimento = new MovimentoBancario({
-            contaBancaria: conta._id,
-            lancamento: lancamento._id,
-            tipo: tipoMovimento,
-            valor: parcela.valor,
-            data: dataPgto,
-            descricao: lancamento.descricao
-          });
-          await movimento.save({ session });
-
-          lancamento.status = 'pago';
-          lancamento.dataPagamento = dataPgto;
-          lancamento.contaBancaria = conta._id;
-          lancamento.movimentoBancario = movimento._id;
-          await lancamento.save({ session });
+          await baixarLancamentoComDebito({ session, lancamento, contaBancariaId: contaBancaria, valor: parcela.valor, dataPgto });
         }
         
         parcela.status = 'pago';
@@ -304,15 +291,7 @@ router.post('/parcelas-acordo/:id/baixar', adminOnly, async (req, res, next) => 
         await parcela.save({ session });
         resposta = parcela;
         
-        // Atualiza valor pago do acordo
-        const acordo = await Acordo.findById(parcela.acordo).session(session);
-        if (acordo) {
-          const parcelasPagas = await ParcelaAcordo.find({ acordo: parcela.acordo, status: 'pago' }).session(session);
-          const valorPago = parcelasPagas.reduce((acc, p) => acc + Number(p.valor || 0), 0);
-          acordo.valorPago = valorPago;
-          acordo.status = valorPago >= acordo.valorTotalAcordo ? 'quitado' : 'ativo';
-          await acordo.save({ session });
-        }
+        await atualizarValorPagoAcordo(session, parcela.acordo);
         return;
       }
 
@@ -344,46 +323,12 @@ router.post('/parcelas-acordo/:id/baixar', adminOnly, async (req, res, next) => 
 
       // Baixa o lancamento se conta informada
       if (contaBancaria) {
-        const conta = await ParcelaAcordo.db.model('ContaBancaria').findOne({ _id: contaBancaria, ativa: true }).session(session);
-        if (!conta) throw new Error('Conta bancaria inexistente ou inativa');
-        
-        const tipoMovimento = 'debito';
-        const saldoAtualizado = await ParcelaAcordo.db.model('ContaBancaria').findOneAndUpdate(
-          { _id: conta._id, saldoAtual: { $gte: parcela.valor } },
-          { $inc: { saldoAtual: -parcela.valor } },
-          { new: true, runValidators: true, session }
-        );
-        if (!saldoAtualizado) throw new Error('Saldo bancario insuficiente');
-
-        const MovimentoBancario = ParcelaAcordo.db.model('MovimentoBancario');
-        const movimento = new MovimentoBancario({
-          contaBancaria: conta._id,
-          lancamento: lancamento._id,
-          tipo: tipoMovimento,
-          valor: parcela.valor,
-          data: dataPgto,
-          descricao: lancamento.descricao
-        });
-        await movimento.save({ session });
-
-        lancamento.status = 'pago';
-        lancamento.dataPagamento = dataPgto;
-        lancamento.contaBancaria = conta._id;
-        lancamento.movimentoBancario = movimento._id;
-        await lancamento.save({ session });
+        await baixarLancamentoComDebito({ session, lancamento, contaBancariaId: contaBancaria, valor: parcela.valor, dataPgto });
       }
 
       resposta = parcela;
 
-      // Atualiza valor pago do acordo
-      const acordo = await Acordo.findById(parcela.acordo).session(session);
-      if (acordo) {
-        const parcelasPagas = await ParcelaAcordo.find({ acordo: parcela.acordo, status: 'pago' }).session(session);
-        const valorPago = parcelasPagas.reduce((acc, p) => acc + Number(p.valor || 0), 0);
-        acordo.valorPago = valorPago;
-        acordo.status = valorPago >= acordo.valorTotalAcordo ? 'quitado' : 'ativo';
-        await acordo.save({ session });
-      }
+      await atualizarValorPagoAcordo(session, parcela.acordo);
     });
 
     await resposta.populate('contaBancaria', 'nome banco numeroConta');

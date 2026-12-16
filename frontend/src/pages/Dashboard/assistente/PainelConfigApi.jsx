@@ -1,3 +1,5 @@
+import { estiloInput } from './estilos.js';
+
 export default function PainelConfigApi({ apiKeyValid, provider, setProvider, apiKey, setApiKey, checking, validarChave, limparChave, setShowConfig }) {
   return (
     <div className="card" style={{ marginTop: 16, padding: 16, border: '1px solid var(--borda)' }}>
@@ -11,15 +13,7 @@ export default function PainelConfigApi({ apiKeyValid, provider, setProvider, ap
         <select
           value={provider}
           onChange={(e) => setProvider(e.target.value)}
-          style={{
-            flex: 1,
-            background: 'var(--fundo-input)',
-            border: '1px solid var(--borda)',
-            borderRadius: 8,
-            padding: '8px 12px',
-            color: 'var(--texto)',
-            fontSize: 14
-          }}
+          style={estiloInput}
         >
           <option value="openai">OpenAI (gpt-4o-mini)</option>
           <option value="gemini">Gemini (gemini-1.5-flash)</option>
@@ -31,15 +25,7 @@ export default function PainelConfigApi({ apiKeyValid, provider, setProvider, ap
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder={provider === 'openai' ? 'sk-...' : 'AI...'}
-          style={{
-            flex: 1,
-            background: 'var(--fundo-input)',
-            border: '1px solid var(--borda)',
-            borderRadius: 8,
-            padding: '8px 12px',
-            color: 'var(--texto)',
-            fontSize: 14
-          }}
+          style={estiloInput}
         />
         <button
           type="button"

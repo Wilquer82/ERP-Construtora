@@ -1,5 +1,6 @@
 import { fmtMoeda, fmtData } from '../../api.js';
 import { formatStatus, statusColors } from './statusRecebivel.js';
+import { STATUS_RECEBIVEL } from '../../utils/status.js';
 
 export default function TabelaRecebiveis({ lista, obras, filtroObra, setFiltroObra, filtroStatus, setFiltroStatus, abrirReceber, abrirEdicao, excluir }) {
   return (
@@ -14,11 +15,7 @@ export default function TabelaRecebiveis({ lista, obras, filtroObra, setFiltroOb
         <div className="campo"><label>Status</label>
           <select value={filtroStatus} onChange={e => setFiltroStatus(e.target.value)}>
             <option value="">Todos</option>
-            <option value="pendente">Pendente</option>
-            <option value="faturado">Faturado</option>
-            <option value="recebido_parcial">Recebido Parcial</option>
-            <option value="recebido_total">Recebido Total</option>
-            <option value="cancelado">Cancelado</option>
+            {STATUS_RECEBIVEL.map(s => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
           </select>
         </div>
       </div>

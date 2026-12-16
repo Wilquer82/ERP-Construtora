@@ -50,19 +50,36 @@ export async function buscarLancamentoPendente(empresaId, valor, fornecedor, obr
   }).populate('obra').populate('fornecedorVinculado');
 }
 
+// Ordem importa: a primeira categoria com substring presente vence
+// (ex.: 'imposto' contem 'posto' e cai em Combustivel). Sem normalizar acento.
+const CATEGORIAS_POR_PALAVRA = [
+  [['combust', 'posto', 'gasol', 'etanol', 'diesel'], 'Combustível'],
+  [['material', 'insumo', 'cimento', 'areia', 'brita'], 'Insumo'],
+  [['mão de obra', 'mao de obra', 'pedreiro', 'servente'], 'Mão de obra'],
+  [['aliment', 'refei', 'lanche', 'marmit'], 'Alimentação'],
+  [['ferrament', 'equipament', 'elevador', 'betoneira'], 'Ferramentas/Equipamentos'],
+  [['epi', 'capacete', 'bot', 'luva', 'oculos'], 'EPI'],
+  [['imposto', 'taxa', 'multa', 'cartório', 'cartorio'], 'Impostos/Taxas/Multas']
+];
+
 export function inferirCategoria(mensagem, dadosExtraidos) {
   const msg = (mensagem + ' ' + (dadosExtraidos?.descricao || '')).toLowerCase();
-  if (msg.includes('combust') || msg.includes('posto') || msg.includes('gasol') || msg.includes('etanol') || msg.includes('diesel')) return 'Combustível';
-  if (msg.includes('material') || msg.includes('insumo') || msg.includes('cimento') || msg.includes('areia') || msg.includes('brita')) return 'Insumo';
-  if (msg.includes('mão de obra') || msg.includes('mao de obra') || msg.includes('pedreiro') || msg.includes('servente')) return 'Mão de obra';
-  if (msg.includes('aliment') || msg.includes('refei') || msg.includes('lanche') || msg.includes('marmit')) return 'Alimentação';
-  if (msg.includes('ferrament') || msg.includes('equipament') || msg.includes('elevador') || msg.includes('betoneira')) return 'Ferramentas/Equipamentos';
-  if (msg.includes('epi') || msg.includes('capacete') || msg.includes('bot') || msg.includes('luva') || msg.includes('oculos')) return 'EPI';
-  if (msg.includes('imposto') || msg.includes('taxa') || msg.includes('multa') || msg.includes('cartório') || msg.includes('cartorio')) return 'Impostos/Taxas/Multas';
-  return 'Outros';
+  const encontrada = CATEGORIAS_POR_PALAVRA.find(([palavras]) => palavras.some((p) => msg.includes(p)));
+  return encontrada ? encontrada[1] : 'Outros';
 }
 
 export function extrairBeneficiario(mensagem) {
   const match = mensagem.match(/(?:reembolso|para|do|da)\s+([a-zA-ZÀ-ÿ\s]+?)(?:\s*,|\s+obra|\s+conta|\s+$)/i);
   return match ? match[1].trim() : null;
+}
+
+// Envelope de resposta sem confirmacao (consulta/pergunta ao usuario).
+export function respostaSimples(texto, ferramentas = [], fontes = []) {
+  return {
+    resposta: texto,
+    requerConfirmacao: false,
+    previas: [],
+    ferramentasUsadas: ferramentas,
+    fontes
+  };
 }

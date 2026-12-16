@@ -1,5 +1,7 @@
 import { fmtMoeda } from '../../api.js';
 import OpcoesContasBancarias from '../../components/OpcoesContasBancarias.jsx';
+import CampoCentroCusto from '../../components/CampoCentroCusto.jsx';
+import { STATUS_CHEQUE } from '../../utils/status.js';
 
 export function ModalCheque({ editando, form, setForm, obras, contasBancarias, onFechar, salvar }) {
   return (
@@ -14,21 +16,12 @@ export function ModalCheque({ editando, form, setForm, obras, contasBancarias, o
                 <div className="campo"><label>Conta</label><input value={form.conta} onChange={e => setForm({...form, conta: e.target.value})} /></div>
                 <div className="campo"><label>Favorecido *</label><input required value={form.favorecido} onChange={e => setForm({...form, favorecido: e.target.value})} /></div>
                 <div className="campo"><label>CPF/CNPJ Favorecido</label><input value={form.cpfCnpjFavorecido} onChange={e => setForm({...form, cpfCnpjFavorecido: e.target.value})} /></div>
-                <div className="campo"><label>Obra/Centro de Custo</label>
-                  <select value={form.centroCusto} onChange={e => setForm({...form, centroCusto: e.target.value})}>
-                    <option value="">—</option>
-                    {obras.map(o => <option key={o._id} value={o._id}>{o.nome}</option>)}
-                  </select>
-                </div>
+                <CampoCentroCusto form={form} setForm={setForm} obras={obras} />
                 <div className="campo"><label>Vencimento *</label><input required type="date" value={form.dataVencimento} onChange={e => setForm({...form, dataVencimento: e.target.value})} /></div>
                 <div className="campo"><label>Valor (R$) *</label><input required type="number" step="0.01" value={form.valor} onChange={e => setForm({...form, valor: e.target.value})} /></div>
                 <div className="campo"><label>Status</label>
                   <select value={form.status} onChange={e => setForm({...form, status: e.target.value})}>
-                    <option value="em_dia">Em dia</option>
-                    <option value="pago">Pago</option>
-                    <option value="em_atraso">Em atraso</option>
-                    <option value="devolvido">Devolvido</option>
-                    <option value="sustado">Sustado</option>
+                    {STATUS_CHEQUE.map(s => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
                   </select>
                 </div>
                 <div className="campo"><label>Forma</label>

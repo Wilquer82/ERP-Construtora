@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../../api.js';
+import { idDe, mensagemErroApi } from '../../utils/formulario.js';
 
 const ROTULO_RECIBO = { true: 'Assinado', false: 'Não assinado' };
 
@@ -43,7 +44,7 @@ export default function Documentacao() {
     api.get('/colaboradores')
       .then((r) => { if (ativo) setColaboradores(Array.isArray(r.data) ? r.data : []); })
       .catch((err) => {
-        if (ativo) setErro(err.response?.data?.error || 'Nao foi possivel carregar os colaboradores.');
+        if (ativo) setErro(mensagemErroApi(err, 'Nao foi possivel carregar os colaboradores.'));
       })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
@@ -67,7 +68,7 @@ export default function Documentacao() {
         )}
         <div className="campo">
           <label>Selecionar colaborador</label>
-          <select value={colaboradorSelecionado?._id || ''} onChange={(e) => {
+          <select value={idDe(colaboradorSelecionado)} onChange={(e) => {
             const col = colaboradores.find((c) => c._id === e.target.value);
             setColaboradorSelecionado(col || null);
           }}>

@@ -1,5 +1,6 @@
 import { fmtMoeda } from '../../api.js';
 import OpcoesContasBancarias from '../../components/OpcoesContasBancarias.jsx';
+import CampoCentroCusto from '../../components/CampoCentroCusto.jsx';
 
 export function ModalReembolso({ editando, form, setForm, obras, onFechar, salvar }) {
   return (
@@ -10,12 +11,7 @@ export function ModalReembolso({ editando, form, setForm, obras, onFechar, salva
               <div className="form-grid">
                 <div className="campo"><label>Beneficiário *</label><input required value={form.beneficiario} onChange={e => setForm({...form, beneficiario: e.target.value})} /></div>
                 <div className="campo"><label>Documento</label><input value={form.documento} onChange={e => setForm({...form, documento: e.target.value})} /></div>
-                <div className="campo"><label>Obra/Centro de Custo</label>
-                  <select value={form.centroCusto} onChange={e => setForm({...form, centroCusto: e.target.value})}>
-                    <option value="">—</option>
-                    {obras.map(o => <option key={o._id} value={o._id}>{o.nome}</option>)}
-                  </select>
-                </div>
+                <CampoCentroCusto form={form} setForm={setForm} obras={obras} />
                 <div className="campo"><label>Observações</label><textarea value={form.observacoes} onChange={e => setForm({...form, observacoes: e.target.value})} /></div>
               </div>
               <div className="modal-acoes">
@@ -37,12 +33,7 @@ export function ModalItemReembolso({ itemEditando, itemForm, setItemForm, obras,
               <div className="form-grid">
                 <div className="campo"><label>Data da Despesa *</label><input required type="date" value={itemForm.dataDespesa} onChange={e => setItemForm({...itemForm, dataDespesa: e.target.value})} /></div>
                 <div className="campo"><label>Valor (R$) *</label><input required type="number" step="0.01" value={itemForm.valor} onChange={e => setItemForm({...itemForm, valor: e.target.value})} /></div>
-                <div className="campo"><label>Obra/Centro de Custo</label>
-                  <select value={itemForm.centroCusto} onChange={e => setItemForm({...itemForm, centroCusto: e.target.value})}>
-                    <option value="">—</option>
-                    {obras.map(o => <option key={o._id} value={o._id}>{o.nome}</option>)}
-                  </select>
-                </div>
+                <CampoCentroCusto form={itemForm} setForm={setItemForm} obras={obras} />
                 <div className="campo"><label>Categoria</label><input value={itemForm.categoria} onChange={e => setItemForm({...itemForm, categoria: e.target.value})} /></div>
                 <div className="campo"><label>Descrição</label><input value={itemForm.descricao} onChange={e => setItemForm({...itemForm, descricao: e.target.value})} /></div>
                 <div className="campo"><label>Comprovante</label><input value={itemForm.comprovante} onChange={e => setItemForm({...itemForm, comprovante: e.target.value})} /></div>

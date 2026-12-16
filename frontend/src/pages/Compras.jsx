@@ -3,6 +3,7 @@ import api from '../api.js';
 import TabelaCompras from './compras/TabelaCompras.jsx';
 import ModalPedidoCompra from './compras/ModalPedidoCompra.jsx';
 import ModalRecebimento from './compras/ModalRecebimento.jsx';
+import { dataParaInput, idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const vazioItem = { material: '', materialVinculado: '', descricao: '', unidade: 'und', quantidade: 1, custoUnitario: 0 };
 const vazio = {
@@ -53,16 +54,16 @@ export default function Compras() {
     setForm({
       ...vazio,
       ...c,
-      fornecedor: c.fornecedor?._id || c.fornecedor || '',
-      obra: c.obra?._id || c.obra || '',
+      fornecedor: idDe(c.fornecedor, c.fornecedor || ''),
+      obra: idDe(c.obra, c.obra || ''),
       itens: (c.itens || []).length ? c.itens.map((i) => ({
         ...i,
-        materialVinculado: i.materialVinculado?._id || i.materialVinculado || '',
+        materialVinculado: idDe(i.materialVinculado, i.materialVinculado || ''),
         quantidade: Number(i.quantidade || 0),
         custoUnitario: Number(i.custoUnitario || 0)
       })) : [{ ...vazioItem }],
-      dataPedido: c.dataPedido ? new Date(c.dataPedido).toISOString().slice(0, 10) : '',
-      dataEntregaPrevista: c.dataEntregaPrevista ? new Date(c.dataEntregaPrevista).toISOString().slice(0, 10) : ''
+      dataPedido: c.dataPedido ? dataParaInput(new Date(c.dataPedido).toISOString()) : '',
+      dataEntregaPrevista: c.dataEntregaPrevista ? dataParaInput(new Date(c.dataEntregaPrevista).toISOString()) : ''
     });
     setModal(true);
   };
@@ -109,7 +110,7 @@ export default function Compras() {
       else await api.post('/compras', payload);
       setModal(false); carregar();
     } catch (error) {
-      window.alert(error.response?.data?.error || 'Não foi possível salvar o pedido de compra.');
+      window.alert(mensagemErroApi(error, 'Não foi possível salvar o pedido de compra.'));
     }
   };
 
@@ -130,7 +131,7 @@ export default function Compras() {
       setRecebendo(null);
       await carregar();
     } catch (error) {
-      window.alert(error.response?.data?.error || 'Não foi possível registrar o recebimento.');
+      window.alert(mensagemErroApi(error, 'Não foi possível registrar o recebimento.'));
     }
   };
 

@@ -96,11 +96,7 @@ class EvolutionAPIProvider extends WhatsAppProvider {
       messageId: message.key?.id,
       from: message.key?.remoteJid?.replace('@s.whatsapp.net', ''),
       to: message.key?.fromMe ? 'me' : undefined,
-      body: message.message?.conversation || 
-            message.message?.extendedTextMessage?.text ||
-            message.message?.imageMessage?.caption ||
-            message.message?.documentMessage?.caption ||
-            '',
+      body: this.extrairTextoMensagem(message.message),
       type: this.getMessageType(message.message),
       mediaUrl: this.getMediaUrl(message.message),
       mediaType: this.getMediaType(message.message),
@@ -109,6 +105,14 @@ class EvolutionAPIProvider extends WhatsAppProvider {
       isFromMe: message.key?.fromMe || false,
       raw: body
     };
+  }
+
+  extrairTextoMensagem(message) {
+    return message?.conversation ||
+      message?.extendedTextMessage?.text ||
+      message?.imageMessage?.caption ||
+      message?.documentMessage?.caption ||
+      '';
   }
 
   getMessageType(message) {

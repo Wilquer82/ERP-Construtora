@@ -18,6 +18,8 @@ const chatLimiter = rateLimit({
   limit: 20,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  // Historico e status sao leitura (polling da ponte): fora do limite de consultas.
+  skip: (req) => req.method === 'GET' && ['/historico', '/status'].includes(req.path),
   message: { error: 'Limite de 20 consultas por hora atingido. Tente novamente mais tarde.' }
 });
 
@@ -47,6 +49,14 @@ router.use(chatLimiter);
 
 function extrairDemoFlag(instancia) {
   return instancia?.modoEmissao === 'demo';
+}
+
+// Ponte com a Muse do cliente: sem chave propria no corpo e sem chave de
+// IA no servidor, quem responde e a Muse do cliente (via integracao),
+// nao o MockAssistente. A mensagem nasce pendente aguardando resposta.
+export function modoPonteAtivo({ provider, apiKey } = {}, env = process.env) {
+  if (provider && apiKey) return false;
+  return !env.OPENAI_API_KEY && !env.GEMINI_API_KEY;
 }
 
 router.post('/analisar-imagem', async (req, res, next) => {
@@ -98,13 +108,31 @@ router.post('/chat', async (req, res, next) => {
       return requisicaoInvalida(res, 'Mensagem muito longa (max 2000 caracteres)');
     }
 
+    if (modoPonteAtivo({ provider, apiKey })) {
+      const salva = await MensagemAssistente.create({
+        empresa: req.user.empresa,
+        usuario: req.user.id,
+        pergunta: mensagem,
+        resposta: '',
+        status: 'pendente',
+        origem: 'muse'
+      });
+      return res.status(202).json({
+        pendente: true,
+        id: salva._id,
+        mensagem: 'Mensagem enviada para a Muse. Aguardando resposta.'
+      });
+    }
+
     const instancia = (provider && apiKey)
       ? await criarAssistenteComChave(provider, apiKey)
       : assistente;
 
     const historico = await MensagemAssistente.find({
       empresa: req.user.empresa,
-      usuario: req.user.id
+      usuario: req.user.id,
+      status: { $ne: 'pendente' },
+      resposta: { $nin: ['', null] }
     })
       .sort({ createdAt: -1 })
       .limit(10)
@@ -290,17 +318,27 @@ router.post('/ocr/generico', async (req, res, next) => {
 
 router.get('/historico', async (req, res, next) => {
   try {
-    const { limite = 20 } = req.query;
+    const limite = Math.min(Math.max(Number(req.query.limite) || 30, 1), 100);
     const mensagens = await MensagemAssistente.find({
       empresa: req.user.empresa,
       usuario: req.user.id
     })
       .sort({ createdAt: -1 })
-      .limit(Number(limite))
-      .select('pergunta resposta fontes acaoSugerida createdAt')
+      .limit(limite)
+      .select('pergunta resposta status origem fontes acaoSugerida createdAt respondidaEm')
       .lean();
 
-    res.json(mensagens.reverse());
+    res.json(mensagens.reverse().map((m) => ({
+      id: m._id,
+      pergunta: m.pergunta,
+      resposta: m.resposta || '',
+      status: m.status || 'respondida',
+      origem: m.origem || 'assistente',
+      fontes: m.fontes || [],
+      acaoSugerida: m.acaoSugerida || '',
+      createdAt: m.createdAt,
+      respondidaEm: m.respondidaEm || null
+    })));
   } catch (err) {
     return next(err);
   }
@@ -311,8 +349,8 @@ router.get('/status', (req, res) => {
     ? 'OpenAI (gpt-4o-mini)'
     : process.env.GEMINI_API_KEY
       ? 'Gemini (gemini-1.5-flash)'
-      : 'MockAssistente (demo)';
-  const demo = !process.env.OPENAI_API_KEY && !process.env.GEMINI_API_KEY;
+      : 'Muse do cliente (ponte)';
+  const demo = false;
 
   res.json({
     provedor,

@@ -1,5 +1,6 @@
 import { BubbleAssistente, BubbleUsuario } from './Bubbles.jsx';
 import CardComprovante from './CardComprovante.jsx';
+import { estiloAvatar } from './estilos.js';
 
 export default function AreaChat({ chat, carregando, apiKeyValid, demo, fimRef, onConfirmarDespesa }) {
   return (
@@ -18,7 +19,7 @@ export default function AreaChat({ chat, carregando, apiKeyValid, demo, fimRef, 
           <p>Pergunte sobre contas, etapas, obras, certidões ou documentos de RH.</p>
           {!apiKeyValid && (
             <p style={{ fontSize: 12, marginTop: 8 }}>
-              🔑 Conecte sua API (OpenAI ou Gemini) para respostas com dados reais do sistema.
+              Quem responde é a sua Muse: a pergunta fica pendente até ela responder.
             </p>
           )}
         </div>
@@ -32,14 +33,7 @@ export default function AreaChat({ chat, carregando, apiKeyValid, demo, fimRef, 
           gap: 8
         }}>
           {msg.tipo === 'assistant' && (
-            <div style={{
-              width: 32, height: 32,
-              background: 'var(--primaria-escuro)',
-              borderRadius: '50%',
-              display: 'grid',
-              placeItems: 'center',
-              flexShrink: 0
-            }}>
+            <div style={estiloAvatar}>
               <span style={{ fontSize: 16 }}>🤖</span>
             </div>
           )}
@@ -57,7 +51,7 @@ export default function AreaChat({ chat, carregando, apiKeyValid, demo, fimRef, 
               mensagem={msg.texto}
               fontes={msg.fontes}
               acaoSugerida={msg.acaoSugerida}
-              demo={demo}
+              demo={msg.demo !== undefined ? msg.demo : demo}
             />
           )}
         </div>
@@ -65,14 +59,7 @@ export default function AreaChat({ chat, carregando, apiKeyValid, demo, fimRef, 
 
       {carregando && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: '#64748b' }}>
-          <div style={{
-            width: 32, height: 32,
-            background: 'var(--primaria-escuro)',
-            borderRadius: '50%',
-            display: 'grid',
-            placeItems: 'center',
-            flexShrink: 0
-          }}>
+          <div style={estiloAvatar}>
             <span style={{ fontSize: 16 }}>🤖</span>
           </div>
           <div>Analisando...</div>

@@ -1,3 +1,5 @@
+import { STATUS_OBRA } from '../../utils/status.js';
+
 export default function ModalObra({ editando, form, setForm, clientes, onFechar, salvar }) {
   return (
         <div className="modal-fundo" onClick={() => onFechar()}>
@@ -15,10 +17,7 @@ export default function ModalObra({ editando, form, setForm, clientes, onFechar,
                 </div>
                 <div className="campo"><label>Status</label>
                   <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                    <option value="planejamento">Planejamento</option>
-                    <option value="em_andamento">Em andamento</option>
-                    <option value="pausada">Pausada</option>
-                    <option value="concluida">Concluída</option>
+                    {STATUS_OBRA.map(s => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
                   </select>
                 </div>
                 <div className="campo"><label>Valor do orçamento (R$)</label><input type="number" step="0.01" value={form.valorOrcamento} onChange={(e) => setForm({ ...form, valorOrcamento: e.target.value })} /></div>

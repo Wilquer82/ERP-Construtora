@@ -1,41 +1,10 @@
 import { useState } from 'react';
 import api, { fmtMoeda } from '../../../api.js';
+import { mensagemAssistente } from './mensagemAssistente.js';
 
-export default function useFotoComprovante({ setChat }) {
-  const [fotoWidget, setFotoWidget] = useState(false);
-  const [fotoBase64, setFotoBase64] = useState(null);
-  const [dadosFoto, setDadosFoto] = useState(null);
-  const [textoObra, setTextoObra] = useState('');
-
-  const abrirCamera = () => setFotoWidget(true);
-
-  const handleFotoSelecionada = async (base64) => {
-    setFotoBase64(base64);
-    setDadosFoto(null);
-
-    setChat((prev) => [...prev, {
-      tipo: 'assistant',
-      texto: 'Analisando comprovante... aguarde',
-      fontes: [],
-      acaoSugerida: ''
-    }]);
-
-    try {
-      const { data } = await api.post('/assistente/analisar-imagem', { imagemBase64: base64 });
-
-      if (data.tipo === 'comprovante_abastecimento') {
-        setDadosFoto({
-          valor: data.dados?.valor || 0,
-          dataNota: data.dados?.data,
-          litros: data.dados?.litros || 0,
-          nomePosto: data.dados?.nomePosto || 'Nao identificado',
-          cnpj: data.dados?.cnpj || '',
-          placa: data.dados?.placa || '',
-          isDemo: data.isDemo,
-          obras: data.obras || []
-        });
-
-        const cardMessage = `Comprovante de abastecimento detectado!
+// Texto do card de comprovante a partir da resposta da análise de imagem.
+export function montarMensagemComprovante(data) {
+  return `Comprovante de abastecimento detectado!
 
 - Posto: ${data.dados?.nomePosto || 'Nao identificado'}
 - Data: ${data.dados?.data ? new Date(data.dados.data).toLocaleDateString('pt-BR') : '-'}
@@ -46,10 +15,23 @@ ${data.dados?.cnpj ? `- CNPJ: ${data.dados.cnpj}` : ''}
 
 Selecione a obra para lancar a despesa:
 ${(data.obras || []).map((o, i) => `${i + 1}. ${o.nome}${o.codigo ? ` (${o.codigo})` : ''}`).join('\n') || 'Nenhuma obra em andamento.'}`;
+}
 
+export default function useFotoComprovante({ setChat }) {
+  const [fotoWidget, setFotoWidget] = useState(false);
+
+  const abrirCamera = () => setFotoWidget(true);
+
+  const handleFotoSelecionada = async (base64) => {
+    setChat((prev) => [...prev, mensagemAssistente('Analisando comprovante... aguarde')]);
+
+    try {
+      const { data } = await api.post('/assistente/analisar-imagem', { imagemBase64: base64 });
+
+      if (data.tipo === 'comprovante_abastecimento') {
         setChat((prev) => [...prev.slice(0, -1), {
           tipo: 'comprovante',
-          texto: cardMessage,
+          texto: montarMensagemComprovante(data),
           fontes: [],
           acaoSugerida: '',
           fotoData: data.dados,
@@ -57,21 +39,11 @@ ${(data.obras || []).map((o, i) => `${i + 1}. ${o.nome}${o.codigo ? ` (${o.codig
           isDemo: data.isDemo
         }]);
       } else {
-        setChat((prev) => [...prev.slice(0, -1), {
-          tipo: 'assistant',
-          texto: data.resumo || 'Nao foi possivel classificar a imagem.',
-          fontes: [],
-          acaoSugerida: ''
-        }]);
+        setChat((prev) => [...prev.slice(0, -1), mensagemAssistente(data.resumo || 'Nao foi possivel classificar a imagem.')]);
       }
     } catch (err) {
       const msg = err.response?.data?.erro || 'Erro ao processar imagem.';
-      setChat((prev) => [...prev.slice(0, -1), {
-        tipo: 'assistant',
-        texto: msg,
-        fontes: [],
-        acaoSugerida: ''
-      }]);
+      setChat((prev) => [...prev.slice(0, -1), mensagemAssistente(msg)]);
     }
     setFotoWidget(false);
   };
@@ -88,32 +60,15 @@ ${(data.obras || []).map((o, i) => `${i + 1}. ${o.nome}${o.codigo ? ` (${o.codig
         litros: dados.litros
       });
 
-      setChat((prev) => [...prev, {
-        tipo: 'assistant',
-        texto: `Despesa lancada com sucesso!
+      setChat((prev) => [...prev, mensagemAssistente(`Despesa lancada com sucesso!
 - Valor: ${fmtMoeda(data.valor)}
 - Obra: ${data.obraNome}
-- ID: ${String(data._id).slice(-6)}`,
-        fontes: [],
-        acaoSugerida: ''
-      }]);
-
-      setDadosFoto(null);
-      setFotoBase64(null);
+- ID: ${String(data._id).slice(-6)}`)]);
     } catch (err) {
       const msg = err.response?.data?.erro || 'Erro ao lancar despesa.';
-      setChat((prev) => [...prev, {
-        tipo: 'assistant',
-        texto: `Erro: ${msg}`,
-        fontes: [],
-        acaoSugerida: ''
-      }]);
+      setChat((prev) => [...prev, mensagemAssistente(`Erro: ${msg}`)]);
     }
   };
 
-  const handleTextoObra = (texto) => {
-    setTextoObra(texto);
-  };
-
-  return { fotoWidget, abrirCamera, handleFotoSelecionada, handleConfirmarDespesa, handleTextoObra };
+  return { fotoWidget, abrirCamera, handleFotoSelecionada, handleConfirmarDespesa };
 }

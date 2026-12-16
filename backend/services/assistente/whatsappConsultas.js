@@ -3,7 +3,7 @@ import Reembolso from '../../models/Reembolso.js';
 import Cheque from '../../models/Cheque.js';
 import Acordo from '../../models/Acordo.js';
 import RecebivelObra from '../../models/RecebivelObra.js';
-import { buscarFornecedorPorNome, buscarObraNaMensagem, formatarMoeda } from './whatsappHelpers.js';
+import { buscarFornecedorPorNome, buscarObraNaMensagem, formatarMoeda, respostaSimples } from './whatsappHelpers.js';
 
 export async function processarResumoDia(empresaId) {
   const resumo = await ferramentas.resumoDoDia();
@@ -41,13 +41,7 @@ export async function processarResumoDia(empresaId) {
     }
   }
 
-  return {
-    resposta: texto,
-    requerConfirmacao: false,
-    previas: [],
-    ferramentasUsadas: ['resumoDoDia'],
-    fontes: resumo.contasPagar.fontes.concat(resumo.etapas.fontes, resumo.certidoes.fontes, resumo.obras.fontes)
-  };
+  return respostaSimples(texto, ['resumoDoDia'], resumo.contasPagar.fontes.concat(resumo.etapas.fontes, resumo.certidoes.fontes, resumo.obras.fontes));
 }
 
 export async function processarConsultaContasPagar(empresaId, mensagem) {
@@ -75,13 +69,7 @@ export async function processarConsultaContasPagar(empresaId, mensagem) {
   }
 
   if (itens.length === 0) {
-    return {
-      resposta: 'Não encontrei contas a pagar com esses critérios.',
-      requerConfirmacao: false,
-      previas: [],
-      ferramentasUsadas: ['contasAPagarVencendo'],
-      fontes: []
-    };
+    return respostaSimples('Não encontrei contas a pagar com esses critérios.', ['contasAPagarVencendo']);
   }
 
   let texto = `🔴 **Contas a pagar${dias <= 1 ? ' (hoje)' : ` (próximos ${dias} dias)`}:**\n\n`;
@@ -94,26 +82,14 @@ export async function processarConsultaContasPagar(empresaId, mensagem) {
   }
   texto += `\n**Total: ${formatarMoeda(total)}**`;
 
-  return {
-    resposta: texto,
-    requerConfirmacao: false,
-    previas: [],
-    ferramentasUsadas: ['contasAPagarVencendo'],
-    fontes: resultado.fontes
-  };
+  return respostaSimples(texto, ['contasAPagarVencendo'], resultado.fontes);
 }
 
 export async function processarConsultaContasReceber(empresaId, mensagem) {
   const resultado = await ferramentas.contasAReceberAtrasadas();
   
   if (resultado.itens.length === 0) {
-    return {
-      resposta: 'Não há contas a receber atrasadas.',
-      requerConfirmacao: false,
-      previas: [],
-      ferramentasUsadas: ['contasAReceberAtrasadas'],
-      fontes: []
-    };
+    return respostaSimples('Não há contas a receber atrasadas.', ['contasAReceberAtrasadas']);
   }
 
   let texto = '🔴 **Contas a receber atrasadas:**\n\n';
@@ -121,13 +97,7 @@ export async function processarConsultaContasReceber(empresaId, mensagem) {
     texto += `• ${item.cliente} — ${item.valor} → ${item.diasAtraso}d de atraso\n`;
   }
 
-  return {
-    resposta: texto,
-    requerConfirmacao: false,
-    previas: [],
-    ferramentasUsadas: ['contasAReceberAtrasadas'],
-    fontes: resultado.fontes
-  };
+  return respostaSimples(texto, ['contasAReceberAtrasadas'], resultado.fontes);
 }
 
 export async function processarConsultaReembolsos(empresaId, mensagem) {
@@ -137,13 +107,7 @@ export async function processarConsultaReembolsos(empresaId, mensagem) {
     .limit(10);
 
   if (reembolsos.length === 0) {
-    return {
-      resposta: 'Não há reembolsos em aberto.',
-      requerConfirmacao: false,
-      previas: [],
-      ferramentasUsadas: [],
-      fontes: []
-    };
+    return respostaSimples('Não há reembolsos em aberto.');
   }
 
   let texto = '📋 **Reembolsos em aberto:**\n\n';
@@ -153,13 +117,7 @@ export async function processarConsultaReembolsos(empresaId, mensagem) {
     if (r.centroCusto) texto += `  Obra: ${r.centroCusto.nome}\n`;
   }
 
-  return {
-    resposta: texto,
-    requerConfirmacao: false,
-    previas: [],
-    ferramentasUsadas: [],
-    fontes: reembolsos.map(r => ({ tipo: 'reembolso', referenciaId: r._id, nome: r.beneficiario }))
-  };
+  return respostaSimples(texto, [], reembolsos.map(r => ({ tipo: 'reembolso', referenciaId: r._id, nome: r.beneficiario })));
 }
 
 export async function processarConsultaCheques(empresaId, mensagem) {
@@ -174,7 +132,7 @@ export async function processarConsultaCheques(empresaId, mensagem) {
     .limit(20);
 
   if (cheques.length === 0) {
-    return { resposta: 'Nenhum cheque encontrado.', requerConfirmacao: false, previas: [], ferramentasUsadas: [], fontes: [] };
+    return respostaSimples('Nenhum cheque encontrado.');
   }
 
   let texto = '📋 **Cheques:**\n\n';
@@ -183,7 +141,7 @@ export async function processarConsultaCheques(empresaId, mensagem) {
     if (c.centroCusto) texto += `  Obra: ${c.centroCusto.nome}\n`;
   }
 
-  return { resposta: texto, requerConfirmacao: false, previas: [], ferramentasUsadas: [], fontes: cheques.map(c => ({ tipo: 'cheque', referenciaId: c._id, nome: `Folha ${c.numeroFolha}` })) };
+  return respostaSimples(texto, [], cheques.map(c => ({ tipo: 'cheque', referenciaId: c._id, nome: `Folha ${c.numeroFolha}` })));
 }
 
 export async function processarConsultaAcordos(empresaId, mensagem) {
@@ -194,7 +152,7 @@ export async function processarConsultaAcordos(empresaId, mensagem) {
     .limit(10);
 
   if (acordos.length === 0) {
-    return { resposta: 'Nenhum acordo em aberto.', requerConfirmacao: false, previas: [], ferramentasUsadas: [], fontes: [] };
+    return respostaSimples('Nenhum acordo em aberto.');
   }
 
   let texto = '📋 **Acordos em aberto:**\n\n';
@@ -203,7 +161,7 @@ export async function processarConsultaAcordos(empresaId, mensagem) {
     texto += `• ${a.fornecedor || a.fornecedorVinculado?.nome} — ${formatarMoeda(saldo)} (${a.status})\n`;
   }
 
-  return { resposta: texto, requerConfirmacao: false, previas: [], ferramentasUsadas: [], fontes: acordos.map(a => ({ tipo: 'acordo', referenciaId: a._id, nome: a.fornecedor })) };
+  return respostaSimples(texto, [], acordos.map(a => ({ tipo: 'acordo', referenciaId: a._id, nome: a.fornecedor })));
 }
 
 export async function processarConsultaRecebiveisObra(empresaId, mensagem) {
@@ -219,7 +177,7 @@ export async function processarConsultaRecebiveisObra(empresaId, mensagem) {
     .limit(20);
 
   if (recebiveis.length === 0) {
-    return { resposta: obra ? `Nenhum recebível para a obra ${obra.nome}.` : 'Nenhum recebível encontrado.', requerConfirmacao: false, previas: [], ferramentasUsadas: [], fontes: [] };
+    return respostaSimples(obra ? `Nenhum recebível para a obra ${obra.nome}.` : 'Nenhum recebível encontrado.');
   }
 
   let texto = `📋 **Recebíveis${obra ? ` da obra ${obra.nome}` : ''}:**\n\n`;
@@ -228,7 +186,7 @@ export async function processarConsultaRecebiveisObra(empresaId, mensagem) {
     texto += `${status} Medição ${r.medicao} — ${formatarMoeda(r.valorMedicao)} | Recebido: ${formatarMoeda(r.valorRecebido)} | ${r.status}\n`;
   }
 
-  return { resposta: texto, requerConfirmacao: false, previas: [], ferramentasUsadas: [], fontes: recebiveis.map(r => ({ tipo: 'recebivel_obra', referenciaId: r._id, nome: r.medicao })) };
+  return respostaSimples(texto, [], recebiveis.map(r => ({ tipo: 'recebivel_obra', referenciaId: r._id, nome: r.medicao })));
 }
 
 export async function processarConsultaGeral(empresaId, mensagem) {
@@ -247,11 +205,5 @@ export async function processarConsultaGeral(empresaId, mensagem) {
   texto += '• Criar reembolso com comprovante\n\n';
   texto += 'Como posso ajudar?';
 
-  return {
-    resposta: texto,
-    requerConfirmacao: false,
-    previas: [],
-    ferramentasUsadas: ['resumoDoDia'],
-    fontes: []
-  };
+  return respostaSimples(texto, ['resumoDoDia']);
 }

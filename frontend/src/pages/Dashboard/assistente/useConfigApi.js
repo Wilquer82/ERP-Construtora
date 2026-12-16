@@ -62,19 +62,10 @@ export default function useConfigApi() {
     setShowConfig(false);
   };
 
-  const limparChaveApi = () => {
-    localStorage.removeItem('assistenteApiKey');
-    localStorage.removeItem('assistenteProvider');
-    localStorage.removeItem('assistenteApiKeyValid');
-    setApiKey('');
-    setApiKeyValid(false);
-    setDemo(true);
-    setShowConfig(false);
-  };
 
   return {
     demo, setDemo, showConfig, setShowConfig, provider, setProvider,
     apiKey, setApiKey, apiKeyValid, checking,
-    montarPayload, validarChave, limparChave, limparChaveApi
+    montarPayload, validarChave, limparChave
   };
 }

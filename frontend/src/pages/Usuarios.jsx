@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../api.js';
 import TabelaUsuarios from './usuarios/TabelaUsuarios.jsx';
 import ModalUsuario from './usuarios/ModalUsuario.jsx';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 const vazio = { nome: '', email: '', role: 'usuario', ativo: true, obras: [] };
 
@@ -20,7 +21,7 @@ export default function Usuarios() {
       setLista(data);
       setErro('');
     } catch (error) {
-      setErro(error.response?.data?.error || 'Nao foi possivel carregar os usuarios.');
+      setErro(mensagemErroApi(error, 'Nao foi possivel carregar os usuarios.'));
     }
   };
 
@@ -62,7 +63,7 @@ export default function Usuarios() {
       await carregar();
       setMensagem('Usuario salvo com sucesso.');
     } catch (error) {
-      setErro(error.response?.data?.error || 'Nao foi possivel salvar o usuario.');
+      setErro(mensagemErroApi(error, 'Nao foi possivel salvar o usuario.'));
     }
   };
 
@@ -72,7 +73,7 @@ export default function Usuarios() {
       const { data } = await api.post(`/usuarios/${id}/convite`);
       setMensagem(data.message);
     } catch (error) {
-      setErro(error.response?.data?.error || 'Nao foi possivel enviar o convite.');
+      setErro(mensagemErroApi(error, 'Nao foi possivel enviar o convite.'));
     }
   };
 

@@ -1,4 +1,5 @@
 import { fmtMoeda, fmtData } from '../../api.js';
+import { STATUS_OBRA } from '../../utils/status.js';
 
 export default function TabelaObras({ filtradas, filtroStatus, setFiltroStatus, abrirEdicao, abrirEtapas, exportarRelatorioObra, excluir }) {
   return (
@@ -8,10 +9,7 @@ export default function TabelaObras({ filtradas, filtroStatus, setFiltroStatus, 
             <label>Status</label>
             <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)}>
               <option value="">Todos</option>
-              <option value="planejamento">Planejamento</option>
-              <option value="em_andamento">Em andamento</option>
-              <option value="pausada">Pausada</option>
-              <option value="concluida">Concluída</option>
+              {STATUS_OBRA.map(s => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
             </select>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 export default function EsqueciSenha() {
   const { solicitarRedefinicao } = useAuth();
@@ -18,7 +19,7 @@ export default function EsqueciSenha() {
       const data = await solicitarRedefinicao(email);
       setMensagem(data.message);
     } catch (error) {
-      setErro(error.response?.data?.error || 'Nao foi possivel solicitar a redefinicao.');
+      setErro(mensagemErroApi(error, 'Nao foi possivel solicitar a redefinicao.'));
     } finally {
       setCarregando(false);
     }

@@ -5,6 +5,7 @@ import Certidao from '../models/Certidao.js';
 import Colaborador from '../models/Colaborador.js';
 import { protect } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -31,7 +32,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const doc = await Lembrete.findById(req.params.id).populate('responsavel', 'nome');
-    if (!doc) return res.status(404).json({ error: 'Lembrete nao encontrado' });
+    if (!doc) return naoEncontrado(res, 'Lembrete nao encontrado');
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -40,7 +41,7 @@ router.post('/', async (req, res, next) => {
   try {
     const payload = pick(req.body, ['titulo', 'data', 'categoria', 'prioridade', 'referenciaId', 'referenciaModel', 'responsavel', 'observacoes', 'autoGerado']);
     if (!payload.titulo || !payload.data || !payload.categoria) {
-      return res.status(400).json({ error: 'titulo, data e categoria sao obrigatorios' });
+      return requisicaoInvalida(res, 'titulo, data e categoria sao obrigatorios');
     }
     const doc = await Lembrete.create(payload);
     res.status(201).json(doc);
@@ -51,7 +52,7 @@ router.put('/:id', async (req, res, next) => {
   try {
     const payload = pick(req.body, ['titulo', 'data', 'categoria', 'prioridade', 'status', 'observacoes']);
     const doc = await Lembrete.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Lembrete nao encontrado' });
+    if (!doc) return naoEncontrado(res, 'Lembrete nao encontrado');
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -59,7 +60,7 @@ router.put('/:id', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => {
   try {
     const doc = await Lembrete.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Lembrete nao encontrado' });
+    if (!doc) return naoEncontrado(res, 'Lembrete nao encontrado');
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

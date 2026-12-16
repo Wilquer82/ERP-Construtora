@@ -35,7 +35,7 @@ export async function saveMedicaoOffline(medicao) {
   });
 }
 
-export async function getMedicoesOffline() {
+async function getMedicoesOffline() {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
@@ -65,7 +65,7 @@ export async function getUnsyncedMedicoes() {
   });
 }
 
-export async function markMedicaoSynced(id) {
+async function markMedicaoSynced(id) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -88,7 +88,7 @@ export async function markMedicaoSynced(id) {
   });
 }
 
-export async function clearSyncedMedicoes() {
+async function clearSyncedMedicoes() {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');

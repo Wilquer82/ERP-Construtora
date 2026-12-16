@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import api, { fmtMoeda, fmtData } from '../api.js';
-import { exportarOrcamentoPdf, exportarOrcamentosCsv, exportarOrcamentosExcel } from '../utils/exporters.js';
+import api from '../api.js';
+import { exportarOrcamentosCsv, exportarOrcamentosExcel } from '../utils/exporters.js';
+import TabelaOrcamentos from './orcamentos/TabelaOrcamentos.jsx';
+import ModalOrcamento from './orcamentos/ModalOrcamento.jsx';
+import { idDe, mensagemErroApi } from '../utils/formulario.js';
 
 const itemVazio = { descricao: '', unidade: 'und', quantidade: 1, custoUnitario: 0, materialVinculado: '', etapa: '' };
 const vazio = { obra: '', cliente: '', descricao: '', itens: [{ ...itemVazio }], desconto: 0, acrescimo: 0, status: 'rascunho', validadeDias: 30 };
@@ -40,12 +43,12 @@ export default function Orcamentos() {
     setForm({
       ...vazio,
       ...o,
-      obra: o.obra?._id || o.obra || '',
-      cliente: o.cliente?._id || o.cliente || '',
+      obra: idDe(o.obra, o.obra || ''),
+      cliente: idDe(o.cliente, o.cliente || ''),
       itens: o.itens.length ? o.itens.map((it) => ({
         ...it,
-        materialVinculado: it.materialVinculado?._id || it.materialVinculado || '',
-        etapa: it.etapa?._id || it.etapa || ''
+        materialVinculado: idDe(it.materialVinculado, it.materialVinculado || ''),
+        etapa: idDe(it.etapa, it.etapa || '')
       })) : [{ ...itemVazio }]
     });
     setModal(true);
@@ -59,7 +62,7 @@ export default function Orcamentos() {
       else await api.post('/orcamentos', payload);
       setModal(false); carregar();
     } catch (error) {
-      window.alert(error.response?.data?.error || 'Não foi possível salvar o orçamento.');
+      window.alert(mensagemErroApi(error, 'Não foi possível salvar o orçamento.'));
     }
   };
 
@@ -80,7 +83,7 @@ export default function Orcamentos() {
       await api.post(`/orcamentos/${id}/gerar-contrato`, { numeroParcelas: parcelas, dataPrimeiroVencimento });
       carregar();
     } catch (error) {
-      window.alert(error.response?.data?.error || 'Não foi possível gerar o contrato e suas parcelas.');
+      window.alert(mensagemErroApi(error, 'Não foi possível gerar o contrato e suas parcelas.'));
     }
   };
 
@@ -101,113 +104,12 @@ export default function Orcamentos() {
         </div>
       </div>
 
-      <div className="card">
-        {lista.length === 0 ? (
-          <div className="vazio">Nenhum orçamento cadastrado.</div>
-        ) : (
-          <table>
-            <thead><tr><th>Obra</th><th>Cliente</th><th>Descrição</th><th>Itens</th><th>Total</th><th>Status</th><th>Criado em</th><th>Ações</th></tr></thead>
-            <tbody>
-              {lista.map((o) => (
-                <tr key={o._id}>
-                  <td>{o.obra?.nome || '-'}</td>
-                  <td>{o.cliente?.nome || '-'}</td>
-                  <td>{o.descricao || '-'}</td>
-                  <td>{o.itens.length}</td>
-                  <td><strong>{fmtMoeda(o.total || 0)}</strong></td>
-                  <td><span className={`badge ${o.status}`}>{o.status}</span></td>
-                  <td>{fmtData(o.createdAt)}</td>
-                  <td>
-                    <button className="btn btn-linha btn-mini" onClick={() => abrirEdicao(o)}>Editar</button>{' '}
-                    <button className="btn btn-linha btn-mini" onClick={() => exportarOrcamentoPdf(o)}>PDF</button>{' '}
-                    {o.status === 'aprovado' && (
-                      <button className="btn btn-linha btn-mini" onClick={() => gerarContrato(o._id)}>Gerar contrato</button>
-                    )}{' '}
-                    <button className="btn btn-perigo btn-mini" onClick={() => excluir(o._id)}>Excluir</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TabelaOrcamentos lista={lista} abrirEdicao={abrirEdicao} gerarContrato={gerarContrato} excluir={excluir} />
 
       {modal && (
-        <div className="modal-fundo" onClick={() => setModal(false)}>
-          <div className="modal" style={{ maxWidth: 780 }} onClick={(e) => e.stopPropagation()}>
-            <h2>{editando ? 'Editar orçamento' : 'Novo orçamento'}</h2>
-            <form onSubmit={salvar}>
-              <div className="form-grid">
-                <div className="campo"><label>Obra *</label>
-                  <select required value={form.obra} onChange={(e) => setForm({ ...form, obra: e.target.value, itens: form.itens.map((item) => ({ ...item, etapa: '' })) })} disabled={bloqueadoAprovado}>
-                    <option value="">— Selecione —</option>
-                    {obras.map((o) => <option key={o._id} value={o._id}>{o.nome}</option>)}
-                  </select>
-                </div>
-                <div className="campo"><label>Cliente</label>
-                  <select value={form.cliente} onChange={(e) => setForm({ ...form, cliente: e.target.value })} disabled={bloqueadoAprovado}>
-                    <option value="">— Selecione —</option>
-                    {clientes.map((c) => <option key={c._id} value={c._id}>{c.nome}</option>)}
-                  </select>
-                </div>
-                <div className="campo"><label>Status</label>
-                  <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} disabled={bloqueadoAprovado}>
-                    <option value="rascunho">Rascunho</option>
-                    <option value="aprovado">Aprovado</option>
-                    <option value="rejeitado">Rejeitado</option>
-                    <option value="cancelado">Cancelado</option>
-                  </select>
-                </div>
-                <div className="campo"><label>Validade (dias)</label><input type="number" value={form.validadeDias} onChange={(e) => setForm({ ...form, validadeDias: e.target.value })} disabled={bloqueadoAprovado} /></div>
-                <div className="campo" style={{ gridColumn: '1 / -1' }}><label>Descrição</label><input value={form.descricao} onChange={(e) => setForm({ ...form, descricao: e.target.value })} disabled={bloqueadoAprovado} /></div>
-              </div>
-
-              <h3 style={{ margin: '16px 0 8px', fontSize: 14, color: 'var(--primaria-escura)' }}>Itens do orçamento</h3>
-              <table>
-                <thead><tr><th>Descrição</th><th>Un.</th><th>Qtd.</th><th>Custo unit.</th><th>Material</th><th>Etapa</th><th>Total</th><th></th></tr></thead>
-                <tbody>
-                  {form.itens.map((it, idx) => (
-                    <tr key={idx}>
-                      <td><input style={{ width: '100%' }} value={it.descricao} onChange={(e) => setItem(idx, 'descricao', e.target.value)} disabled={bloqueadoAprovado} /></td>
-                      <td><input style={{ width: 60 }} value={it.unidade} onChange={(e) => setItem(idx, 'unidade', e.target.value)} disabled={bloqueadoAprovado} /></td>
-                      <td><input style={{ width: 70 }} type="number" value={it.quantidade} onChange={(e) => setItem(idx, 'quantidade', e.target.value)} disabled={bloqueadoAprovado} /></td>
-                      <td><input style={{ width: 110 }} type="number" step="0.01" value={it.custoUnitario} onChange={(e) => setItem(idx, 'custoUnitario', e.target.value)} disabled={bloqueadoAprovado} /></td>
-                      <td>
-                        <select value={it.materialVinculado || ''} onChange={(e) => setItem(idx, 'materialVinculado', e.target.value)}>
-                          <option value="">— Sem vínculo —</option>
-                          {materiais.map((material) => <option key={material._id} value={material._id}>{material.nome}</option>)}
-                        </select>
-                      </td>
-                      <td>
-                        <select value={it.etapa || ''} onChange={(e) => setItem(idx, 'etapa', e.target.value)}>
-                          <option value="">— Sem vínculo —</option>
-                          {etapas.map((etapa) => <option key={etapa._id} value={etapa._id}>{etapa.descricao}</option>)}
-                        </select>
-                      </td>
-                      <td>{fmtMoeda(Number(it.quantidade) * Number(it.custoUnitario))}</td>
-                      <td><button type="button" className="btn btn-perigo btn-mini" onClick={() => setForm({ ...form, itens: form.itens.filter((_, i) => i !== idx) })} disabled={bloqueadoAprovado}>✕</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!bloqueadoAprovado && (
-                <button type="button" className="btn btn-linha btn-mini" style={{ marginTop: 8 }}
-                  onClick={() => setForm({ ...form, itens: [...form.itens, { ...itemVazio }] })}>+ Adicionar item</button>
-              )}
-
-              <div className="form-grid" style={{ marginTop: 14 }}>
-                <div className="campo"><label>Desconto (R$)</label><input type="number" step="0.01" value={form.desconto} onChange={(e) => setForm({ ...form, desconto: e.target.value })} disabled={bloqueadoAprovado} /></div>
-                <div className="campo"><label>Acréscimo (R$)</label><input type="number" step="0.01" value={form.acrescimo} onChange={(e) => setForm({ ...form, acrescimo: e.target.value })} disabled={bloqueadoAprovado} /></div>
-                <div className="campo"><label>Total geral</label><input readOnly value={fmtMoeda(totalGeral)} style={{ background: '#eef2f6', fontWeight: 700 }} /></div>
-              </div>
-
-              <div className="modal-acoes">
-                <button type="button" className="btn btn-linha" onClick={() => setModal(false)}>Cancelar</button>
-                <button type="submit" className="btn btn-primario">{bloqueadoAprovado ? 'Salvar vínculos' : 'Salvar'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ModalOrcamento editando={editando} form={form} setForm={setForm} obras={obras} clientes={clientes}
+          materiais={materiais} etapas={etapas} bloqueadoAprovado={bloqueadoAprovado} totalGeral={totalGeral}
+          setItem={setItem} itemVazio={itemVazio} onFechar={() => setModal(false)} salvar={salvar} />
       )}
     </div>
   );

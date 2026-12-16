@@ -9,6 +9,7 @@ import { assistente, criarAssistenteComChave } from '../services/assistente/inde
 import { FERRAMENTAS_DISPONIVEIS } from '../services/assistente/LLMService.js';
 import { processarMensagemIA, executarPreviasConfirmadas } from '../services/assistente/whatsappProcessor.js';
 import mongoose from 'mongoose';
+import { requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 
@@ -23,6 +24,27 @@ const chatLimiter = rateLimit({
 });
 
 router.use(protect);
+
+const PREFIXOS_CHAVE = {
+  openai: { prefixo: 'sk-', nome: 'OpenAI' },
+  gemini: { prefixo: 'AI', nome: 'Gemini' }
+};
+
+function validarChaveProvider(provider, apiKey) {
+  const config = PREFIXOS_CHAVE[provider];
+  if (!config) {
+    return { valido: false, erro: 'Provider invalido. Use "openai" ou "gemini"' };
+  }
+  const chave = apiKey.trim();
+  if (!chave.startsWith(config.prefixo)) {
+    return { valido: false, erro: `Chave da ${config.nome} deve começar com "${config.prefixo}"` };
+  }
+  if (chave.length < 20) {
+    return { valido: false, erro: `Chave da ${config.nome} invalida (muito curta)` };
+  }
+  return { valido: true, erro: '' };
+}
+
 router.use(chatLimiter);
 
 function extrairDemoFlag(instancia) {
@@ -40,8 +62,8 @@ export function modoPonteAtivo({ provider, apiKey } = {}, env = process.env) {
 router.post('/analisar-imagem', async (req, res, next) => {
   try {
     const { imagemBase64 } = req.body || {};
-    if (!imagemBase64) return res.status(400).json({ error: 'imagemBase64 e obrigatorio' });
-    if (imagemBase64.length > 10 * 1024 * 1024) return res.status(400).json({ error: 'Imagem muito grande (max 10MB)' });
+    if (!imagemBase64) return requisicaoInvalida(res, 'imagemBase64 e obrigatorio');
+    if (imagemBase64.length > 10 * 1024 * 1024) return requisicaoInvalida(res, 'Imagem muito grande (max 10MB)');
 
     const resultado = await analisarImagem(imagemBase64);
 
@@ -65,33 +87,10 @@ router.post('/validar-chave', async (req, res, next) => {
   try {
     const { provider, apiKey } = req.body || {};
     if (!provider || !apiKey || typeof apiKey !== 'string') {
-      return res.status(400).json({ error: 'Provider e apiKey sao obrigatorios' });
+      return requisicaoInvalida(res, 'Provider e apiKey sao obrigatorios');
     }
 
-    let valido = false;
-    let erro = '';
-
-    if (provider === 'openai') {
-      const chave = apiKey.trim();
-      if (!chave.startsWith('sk-')) {
-        erro = 'Chave da OpenAI deve começar com "sk-"';
-      } else if (chave.length < 20) {
-        erro = 'Chave da OpenAI invalida (muito curta)';
-      } else {
-        valido = true;
-      }
-    } else if (provider === 'gemini') {
-      const chave = apiKey.trim();
-      if (!chave.startsWith('AI')) {
-        erro = 'Chave do Gemini deve começar com "AI"';
-      } else if (chave.length < 20) {
-        erro = 'Chave do Gemini invalida (muito curta)';
-      } else {
-        valido = true;
-      }
-    } else {
-      erro = 'Provider invalido. Use "openai" ou "gemini"';
-    }
+    const { valido, erro } = validarChaveProvider(provider, apiKey);
 
     return res.json({ valido, erro });
   } catch (err) {
@@ -103,10 +102,10 @@ router.post('/chat', async (req, res, next) => {
   try {
     const { mensagem, provider, apiKey } = req.body || {};
     if (typeof mensagem !== 'string' || mensagem.trim().length === 0) {
-      return res.status(400).json({ error: 'Mensagem e obrigatoria' });
+      return requisicaoInvalida(res, 'Mensagem e obrigatoria');
     }
     if (mensagem.trim().length > 2000) {
-      return res.status(400).json({ error: 'Mensagem muito longa (max 2000 caracteres)' });
+      return requisicaoInvalida(res, 'Mensagem muito longa (max 2000 caracteres)');
     }
 
     if (modoPonteAtivo({ provider, apiKey })) {
@@ -179,7 +178,7 @@ router.post('/whatsapp/processar', async (req, res, next) => {
   try {
     const { mensagem, anexo, usuarioWhatsAppId } = req.body || {};
     if (!mensagem || typeof mensagem !== 'string') {
-      return res.status(400).json({ error: 'Mensagem e obrigatoria' });
+      return requisicaoInvalida(res, 'Mensagem e obrigatoria');
     }
 
     const resultado = await processarMensagemIA({
@@ -219,10 +218,10 @@ router.post('/whatsapp/executar-previas', async (req, res, next) => {
   try {
     const { interacaoIAId, confirmacaoId } = req.body || {};
     if (!interacaoIAId || !confirmacaoId) {
-      return res.status(400).json({ error: 'interacaoIAId e confirmacaoId sao obrigatorios' });
+      return requisicaoInvalida(res, 'interacaoIAId e confirmacaoId sao obrigatorios');
     }
     if (!mongoose.isValidObjectId(interacaoIAId) || !mongoose.isValidObjectId(confirmacaoId)) {
-      return res.status(400).json({ error: 'Identificadores de confirmacao invalidos' });
+      return requisicaoInvalida(res, 'Identificadores de confirmacao invalidos');
     }
     filtro = {
       _id: interacaoIAId,
@@ -266,7 +265,7 @@ router.post('/whatsapp/executar-previas', async (req, res, next) => {
 router.post('/ocr/comprovante', async (req, res, next) => {
   try {
     const { imagemBase64 } = req.body || {};
-    if (!imagemBase64) return res.status(400).json({ error: 'imagemBase64 e obrigatorio' });
+    if (!imagemBase64) return requisicaoInvalida(res, 'imagemBase64 e obrigatorio');
     const resultado = await processarImagemComprovante(imagemBase64);
     return res.json(resultado);
   } catch (err) { return next(err); }
@@ -275,7 +274,7 @@ router.post('/ocr/comprovante', async (req, res, next) => {
 router.post('/ocr/boleto', async (req, res, next) => {
   try {
     const { imagemBase64 } = req.body || {};
-    if (!imagemBase64) return res.status(400).json({ error: 'imagemBase64 e obrigatorio' });
+    if (!imagemBase64) return requisicaoInvalida(res, 'imagemBase64 e obrigatorio');
     const resultado = await processarImagemBoleto(imagemBase64);
     return res.json(resultado);
   } catch (err) { return next(err); }
@@ -284,7 +283,7 @@ router.post('/ocr/boleto', async (req, res, next) => {
 router.post('/ocr/nota-fiscal', async (req, res, next) => {
   try {
     const { imagemBase64 } = req.body || {};
-    if (!imagemBase64) return res.status(400).json({ error: 'imagemBase64 e obrigatorio' });
+    if (!imagemBase64) return requisicaoInvalida(res, 'imagemBase64 e obrigatorio');
     const resultado = await processarImagemNF(imagemBase64);
     return res.json(resultado);
   } catch (err) { return next(err); }
@@ -293,7 +292,7 @@ router.post('/ocr/nota-fiscal', async (req, res, next) => {
 router.post('/ocr/cheque', async (req, res, next) => {
   try {
     const { imagemBase64 } = req.body || {};
-    if (!imagemBase64) return res.status(400).json({ error: 'imagemBase64 e obrigatorio' });
+    if (!imagemBase64) return requisicaoInvalida(res, 'imagemBase64 e obrigatorio');
     const resultado = await processarImagemCheque(imagemBase64);
     return res.json(resultado);
   } catch (err) { return next(err); }
@@ -302,7 +301,7 @@ router.post('/ocr/cheque', async (req, res, next) => {
 router.post('/ocr/pix', async (req, res, next) => {
   try {
     const { imagemBase64 } = req.body || {};
-    if (!imagemBase64) return res.status(400).json({ error: 'imagemBase64 e obrigatorio' });
+    if (!imagemBase64) return requisicaoInvalida(res, 'imagemBase64 e obrigatorio');
     const resultado = await processarImagemPIX(imagemBase64);
     return res.json(resultado);
   } catch (err) { return next(err); }
@@ -311,7 +310,7 @@ router.post('/ocr/pix', async (req, res, next) => {
 router.post('/ocr/generico', async (req, res, next) => {
   try {
     const { imagemBase64 } = req.body || {};
-    if (!imagemBase64) return res.status(400).json({ error: 'imagemBase64 e obrigatorio' });
+    if (!imagemBase64) return requisicaoInvalida(res, 'imagemBase64 e obrigatorio');
     const resultado = await processarImagemGenerica(imagemBase64);
     return res.json(resultado);
   } catch (err) { return next(err); }

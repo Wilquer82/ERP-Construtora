@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from '../api.js';
 import { fmtMoeda, fmtData } from '../api.js';
+import BadgeAtivo from '../components/BadgeAtivo.jsx';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 const vazioEmp = { nome: '', cpfCnpj: '', telefone: '', email: '', endereco: '', observacoes: '', ativo: true };
 
@@ -31,7 +33,7 @@ export default function Empreiteiros() {
       else await api.post('/empreiteiros', form);
       setModal(false); carregar();
     } catch (error) {
-      setErro(error.response?.data?.error || 'Erro ao salvar.');
+      setErro(mensagemErroApi(error, 'Erro ao salvar.'));
     }
   };
 
@@ -60,7 +62,7 @@ export default function Empreiteiros() {
                 <td>{e.cpfCnpj || '-'}</td>
                 <td>{e.telefone || '-'}</td>
                 <td>{e.email || '-'}</td>
-                <td><span className={`badge ${e.ativo ? 'sucesso' : 'perigo'}`}>{e.ativo ? 'Ativo' : 'Inativo'}</span></td>
+                <td><BadgeAtivo ativo={e.ativo} /></td>
                 <td>
                   <button className="btn btn-linha btn-mini" onClick={() => abrirEdicao(e)}>Editar</button>
                   <button className="btn btn-perigo btn-mini" onClick={() => excluir(e._id)}>✕</button>

@@ -51,7 +51,7 @@ class WhatsAppService {
     }).populate('empresa');
 
     if (!usuario) {
-      console.log(`[WhatsApp] Usuario nao autorizado: ${message.from}`);
+      console.info(`[WhatsApp] Usuario nao autorizado: ${message.from}`);
       await this.sendMessage(message.from, 'Voce nao esta autorizado a usar este servico. Entre em contato com o administrador.');
       return;
     }

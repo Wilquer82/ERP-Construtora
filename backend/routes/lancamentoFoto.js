@@ -4,11 +4,22 @@ import Lancamento from '../models/Lancamento.js';
 import Obra from '../models/Obra.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
-import { recalcularObra } from '../utils/calculoObra.js';
+import { recalcularObraEmSegundoPlano } from '../utils/calculoObra.js';
 import { analisarImagem } from '../services/assistente/extratorFoto.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
+
+function dadosExtraidosDemo() {
+  return {
+    valor: null,
+    dataNota: null,
+    nomePosto: null,
+    cnpjPosto: null,
+    isDemo: true
+  };
+}
 
 function limparChave(key) {
   if (!key) return false;
@@ -20,10 +31,10 @@ router.post('/enviar-foto', async (req, res, next) => {
   try {
     const { arquivoBase64, provider, apiKey } = req.body || {};
     if (!arquivoBase64) {
-      return res.status(400).json({ error: 'arquivoBase64 (base64) e obrigatorio' });
+      return requisicaoInvalida(res, 'arquivoBase64 (base64) e obrigatorio');
     }
     if (arquivoBase64.length > 10 * 1024 * 1024) {
-      return res.status(400).json({ error: 'Arquivo muito grande (max 10MB)' });
+      return requisicaoInvalida(res, 'Arquivo muito grande (max 10MB)');
     }
 
     const arquivoId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -40,22 +51,10 @@ router.post('/enviar-foto', async (req, res, next) => {
           isDemo: !!resultado.isDemo
         };
       } else {
-        dadosExtraidos = {
-          valor: null,
-          dataNota: null,
-          nomePosto: null,
-          cnpjPosto: null,
-          isDemo: true
-        };
+        dadosExtraidos = dadosExtraidosDemo();
       }
     } catch (err) {
-      dadosExtraidos = {
-        valor: null,
-        dataNota: null,
-        nomePosto: null,
-        cnpjPosto: null,
-        isDemo: true
-      };
+      dadosExtraidos = dadosExtraidosDemo();
     }
 
     const doc = await LancamentoFoto.create({
@@ -103,17 +102,17 @@ router.patch('/:id/informar-obra', async (req, res, next) => {
   try {
     const { nomeObraInformado, obraId } = req.body || {};
     if (!nomeObraInformado && !obraId) {
-      return res.status(400).json({ error: ' Informe nomeObraInformado ou obraId' });
+      return requisicaoInvalida(res, ' Informe nomeObraInformado ou obraId');
     }
 
     const lancamento = await LancamentoFoto.findById(req.params.id);
-    if (!lancamento) return res.status(404).json({ error: 'LancamentoFoto nao encontrado' });
+    if (!lancamento) return naoEncontrado(res, 'LancamentoFoto nao encontrado');
 
     lancamento.nomeObraInformado = nomeObraInformado || '';
 
     if (obraId) {
       if (!await Obra.exists({ _id: obraId })) {
-        return res.status(404).json({ error: 'Obra nao encontrada' });
+        return naoEncontrado(res, 'Obra nao encontrada');
       }
       lancamento.obraSugerida = obraId;
     } else {
@@ -161,11 +160,11 @@ router.patch('/:id/confirmar', adminOnly, async (req, res, next) => {
   try {
     const { obraId, observacaoGestor } = req.body || {};
     if (!obraId) {
-      return res.status(400).json({ error: 'obraId e obrigatorio para confirmacao' });
+      return requisicaoInvalida(res, 'obraId e obrigatorio para confirmacao');
     }
 
     const lancamento = await LancamentoFoto.findById(req.params.id);
-    if (!lancamento) return res.status(404).json({ error: 'LancamentoFoto nao encontrado' });
+    if (!lancamento) return naoEncontrado(res, 'LancamentoFoto nao encontrado');
     if (lancamento.status === 'confirmado') {
       return res.json({ ok: true, message: 'Ja confirmado' });
     }
@@ -190,10 +189,7 @@ router.patch('/:id/confirmar', adminOnly, async (req, res, next) => {
     lancamento.lancamentoFinanceiroId = novoLancamento._id;
     await lancamento.save();
 
-    setImmediate(async () => {
-      try { await recalcularObra(String(obraId))(); }
-      catch (err) { console.error('[calculoObra] Falha:', err.message); }
-    });
+    recalcularObraEmSegundoPlano(obraId);
 
     return res.json({
       ok: true,
@@ -212,7 +208,7 @@ router.patch('/:id/rejeitar', adminOnly, async (req, res, next) => {
   try {
     const { observacaoGestor } = req.body || {};
     const lancamento = await LancamentoFoto.findById(req.params.id);
-    if (!lancamento) return res.status(404).json({ error: 'LancamentoFoto nao encontrado' });
+    if (!lancamento) return naoEncontrado(res, 'LancamentoFoto nao encontrado');
     lancamento.status = 'rejeitado';
     if (observacaoGestor) lancamento.observacaoGestor = observacaoGestor;
     await lancamento.save();

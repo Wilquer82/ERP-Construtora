@@ -4,6 +4,7 @@ import Alocacao from '../models/Alocacao.js';
 import { protect } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
 import { obraAccess } from '../middleware/obraAccess.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -35,7 +36,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const doc = await Colaborador.findById(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Colaborador nao encontrado' });
+    if (!doc) return naoEncontrado(res, 'Colaborador nao encontrado');
     const obj = doc.toObject();
     obj.diariaCalculada = calcularDiaria(doc);
     obj.diariaEditavel = doc.tipo === 'diarista';
@@ -47,13 +48,13 @@ router.post('/', async (req, res, next) => {
   try {
     const payload = pick(req.body, ['nome', 'cpf', 'funcao', 'tipo', 'valorDiaria', 'salarioMensal', 'telefone', 'status', 'obraAtual', 'dataAdmissao', 'documentos']);
     if (!payload.nome || !payload.cpf || !payload.funcao || !payload.tipo) {
-      return res.status(400).json({ error: 'Campos obrigatorios: nome, cpf, funcao, tipo' });
+      return requisicaoInvalida(res, 'Campos obrigatorios: nome, cpf, funcao, tipo');
     }
     if (payload.tipo === 'diarista' && (!payload.valorDiaria || Number(payload.valorDiaria) <= 0)) {
-      return res.status(400).json({ error: 'Diaristas precisam de valorDiaria positivo' });
+      return requisicaoInvalida(res, 'Diaristas precisam de valorDiaria positivo');
     }
     if (payload.tipo === 'mensalista' && (!payload.salarioMensal || Number(payload.salarioMensal) <= 0)) {
-      return res.status(400).json({ error: 'Mensalistas precisam de salarioMensal positivo' });
+      return requisicaoInvalida(res, 'Mensalistas precisam de salarioMensal positivo');
     }
     if (payload.obraAtual) {
       if (req.user?.role !== 'admin' && req.user?.superAdmin !== true) {
@@ -63,7 +64,7 @@ router.post('/', async (req, res, next) => {
         }
       }
       if (!await import('../models/Obra.js').then((m) => m.default.exists({ _id: payload.obraAtual }))) {
-        return res.status(404).json({ error: 'Obra nao encontrada' });
+        return naoEncontrado(res, 'Obra nao encontrada');
       }
       await Alocacao.create({
         colaborador: undefined,
@@ -84,7 +85,7 @@ router.put('/:id', async (req, res, next) => {
   try {
     const payload = pick(req.body, ['nome', 'cpf', 'funcao', 'tipo', 'valorDiaria', 'salarioMensal', 'telefone', 'status', 'obraAtual', 'dataAdmissao', 'dataDemissao', 'documentos']);
     const doc = await Colaborador.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Colaborador nao encontrado' });
+    if (!doc) return naoEncontrado(res, 'Colaborador nao encontrado');
     const result = doc.toObject();
     result.diariaCalculada = calcularDiaria(doc);
     result.diariaEditavel = doc.tipo === 'diarista';
@@ -95,7 +96,7 @@ router.put('/:id', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => {
   try {
     const doc = await Colaborador.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Colaborador nao encontrado' });
+    if (!doc) return naoEncontrado(res, 'Colaborador nao encontrado');
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
@@ -114,7 +115,7 @@ router.get('/:id/alocacoes', async (req, res, next) => {
 router.post('/:id/alocar', async (req, res, next) => {
   try {
     const { obra, dataInicio } = req.body;
-    if (!obra) return res.status(400).json({ error: 'Obra e obrigatoria' });
+    if (!obra) return requisicaoInvalida(res, 'Obra e obrigatoria');
     if (req.user?.role !== 'admin' && req.user?.superAdmin !== true) {
       const allowed = req.user?.obras || [];
       if (allowed.length > 0 && !allowed.some((o) => String(o) === String(obra))) {

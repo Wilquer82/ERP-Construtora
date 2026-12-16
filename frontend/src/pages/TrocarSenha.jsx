@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 export default function TrocarSenha() {
   const { user, trocarSenha, logout } = useAuth();
@@ -20,7 +21,7 @@ export default function TrocarSenha() {
       await trocarSenha(senhaAtual, novaSenha);
       navigate('/', { replace: true });
     } catch (error) {
-      setErro(error.response?.data?.error || 'Nao foi possivel trocar a senha.');
+      setErro(mensagemErroApi(error, 'Nao foi possivel trocar a senha.'));
     } finally {
       setCarregando(false);
     }

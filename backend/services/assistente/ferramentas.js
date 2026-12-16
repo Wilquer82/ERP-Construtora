@@ -6,6 +6,8 @@ import Colaborador from '../../models/Colaborador.js';
 import Etapa from '../../models/Etapa.js';
 import { incluirProgressoObras } from '../../utils/progressoObra.js';
 
+const UM_DIA_MS = 24 * 60 * 60 * 1000;
+
 const fmtMoeda = (v) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 
@@ -59,7 +61,7 @@ export async function contasAPagarVencendo(dias = 7) {
       fornecedor: l.fornecedor || l.fornecedorVinculado?.nome || 'Não informado',
       valor: fmtMoeda(l.valor),
       dataVencimento: l.dataVencimento,
-      diasVencimento: Math.ceil((l.dataVencimento - hoje) / 86400000),
+      diasVencimento: Math.ceil((l.dataVencimento - hoje) / UM_DIA_MS),
       status: l.status,
       obra: l.obra?.nome || '',
       categoria: l.categoria || ''
@@ -93,7 +95,7 @@ export async function contasAReceberAtrasadas() {
       cliente: l.cliente?.nome || l.obra?.nome || 'Não informado',
       valor: fmtMoeda(l.valor),
       dataVencimento: l.dataVencimento,
-      diasAtraso: Math.abs(Math.floor((hoje - l.dataVencimento) / 86400000)),
+      diasAtraso: Math.abs(Math.floor((hoje - l.dataVencimento) / UM_DIA_MS)),
       status: l.status
     }))
   };
@@ -129,7 +131,7 @@ export async function etapasVencendo(dias = 15) {
       descricao: e.descricao,
       dataPrevista: e.prazoEntrega,
       valor: fmtMoeda(e.precoUnitario * e.quantidadeTotal),
-      diasRestantes: Math.ceil((e.prazoEntrega - hoje) / 86400000)
+      diasRestantes: Math.ceil((e.prazoEntrega - hoje) / UM_DIA_MS)
     }))
   };
 }
@@ -169,7 +171,7 @@ export async function obrasAtrasadas() {
       percentualConclusao: o.percentualConclusao || 0,
       percentualFinanceiro: o.percentualFinanceiro || 0,
       dataPrevisaoFim: o.dataPrevisaoFim,
-      atrasoDias: Math.ceil((hoje - new Date(o.dataPrevisaoFim)) / 86400000)
+      atrasoDias: Math.ceil((hoje - new Date(o.dataPrevisaoFim)) / UM_DIA_MS)
     }))
   };
 }
@@ -196,7 +198,7 @@ export async function certidoesVencendo(dias = 30) {
       tipo: c.tipo,
       nome: c.nome,
       dataVencimento: c.dataVencimento,
-      diasRestantes: Math.ceil((c.dataVencimento - hoje) / 86400000)
+      diasRestantes: Math.ceil((c.dataVencimento - hoje) / UM_DIA_MS)
     }))
   };
 }
@@ -217,9 +219,14 @@ export async function documentosRHVencendo() {
     for (const doc of (col.documentos || [])) {
       if (!doc.validade) continue;
       const validade = new Date(doc.validade);
-      const diff = Math.ceil((validade - hoje) / 86400000);
+      const diff = Math.ceil((validade - hoje) / UM_DIA_MS);
       if (diff <= 30) {
-        const status = doc.status || (diff < 0 ? 'vencido' : diff <= 7 ? 'vence_em_breve' : 'atencao');
+        let status = doc.status;
+        if (!status) {
+          if (diff < 0) status = 'vencido';
+          else if (diff <= 7) status = 'vence_em_breve';
+          else status = 'atencao';
+        }
         itens.push({
           _id: col._id,
           colaborador: col.nome,

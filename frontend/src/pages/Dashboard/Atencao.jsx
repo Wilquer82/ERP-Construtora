@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api.js';
+import { mensagemErroApi } from '../../utils/formulario.js';
 
 const statusCores = { atencao: '#eab308', critico: '#ef4444' };
 
@@ -26,7 +27,7 @@ export default function Atencao() {
         setCertidoes(Array.isArray(rCertidoes.data) ? rCertidoes.data : []);
       })
       .catch((err) => {
-        if (ativo) setErro(err.response?.data?.error || 'Nao foi possivel carregar os itens de atencao.');
+        if (ativo) setErro(mensagemErroApi(err, 'Nao foi possivel carregar os itens de atencao.'));
       })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };

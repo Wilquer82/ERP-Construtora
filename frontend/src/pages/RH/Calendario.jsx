@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../../api.js';
+import { dataParaInput, mensagemErroApi } from '../../utils/formulario.js';
 
 const eventosCategoriaCores = {
   rh: '#3b82f6',
@@ -38,14 +39,14 @@ export default function Calendario() {
         setEventos(docs.map((l) => ({
           id: l._id,
           titulo: l.titulo,
-          data: String(l.data || '').slice(0, 10),
+          data: dataParaInput(l.data),
           categoria: l.categoria,
           prioridade: l.prioridade,
           status: l.status
         })));
       })
       .catch((err) => {
-        if (ativo) setErro(err.response?.data?.error || 'Nao foi possivel carregar os lembretes.');
+        if (ativo) setErro(mensagemErroApi(err, 'Nao foi possivel carregar os lembretes.'));
       })
       .finally(() => { if (ativo) setCarregando(false); });
     return () => { ativo = false; };
@@ -70,7 +71,7 @@ export default function Calendario() {
   });
 
   const eventosNoDia = (dia) => {
-    const dataStr = new Date(anoAtual, mesAtual, dia).toISOString().slice(0, 10);
+    const dataStr = dataParaInput(new Date(anoAtual, mesAtual, dia).toISOString());
     return eventosDoMes.filter((ev) => ev.data === dataStr);
   };
 

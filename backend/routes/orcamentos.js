@@ -6,6 +6,7 @@ import Etapa from '../models/Etapa.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
 import { gerarParcelasContrato } from '../services/contractInstallments.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -24,7 +25,8 @@ router.get('/', async (req, res, next) => {
       .populate('cliente', 'nome')
       .populate('itens.materialVinculado', 'nome')
       .populate('itens.etapa', 'descricao')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(1000);
     res.json(docs);
   } catch (err) { next(err); }
 });
@@ -32,7 +34,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const doc = await Orcamento.findById(req.params.id).populate('obra cliente');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -41,7 +43,7 @@ router.post('/', async (req, res, next) => {
   try {
     const payload = pick(req.body, ['obra', 'cliente', 'descricao', 'itens', 'desconto', 'acrescimo', 'status', 'dataCriacao', 'validadeDias']);
     if (!await validarEtapasDosItens(payload.obra, payload.itens)) {
-      return res.status(400).json({ error: 'As etapas vinculadas devem pertencer a obra selecionada' });
+      return requisicaoInvalida(res, 'As etapas vinculadas devem pertencer a obra selecionada');
     }
     const doc = await Orcamento.create(payload);
     res.status(201).json(doc);
@@ -52,13 +54,13 @@ router.post('/:id/gerar-contrato', async (req, res, next) => {
   const session = await mongoose.startSession();
   try {
     const orcamento = await Orcamento.findById(req.params.id).populate('obra cliente');
-    if (!orcamento) return res.status(404).json({ error: 'Orcamento nao encontrado' });
-    if (orcamento.status !== 'aprovado') return res.status(400).json({ error: 'Apenas orcamentos aprovados podem gerar contrato' });
+    if (!orcamento) return naoEncontrado(res, 'Orcamento nao encontrado');
+    if (orcamento.status !== 'aprovado') return requisicaoInvalida(res, 'Apenas orcamentos aprovados podem gerar contrato');
 
     const baseValor = Number(orcamento.total || 0);
     const numeroParcelas = Number(req.body.numeroParcelas) || 1;
     if (!Number.isInteger(numeroParcelas) || numeroParcelas < 1) {
-      return res.status(400).json({ error: 'Informe um numero inteiro e positivo de parcelas' });
+      return requisicaoInvalida(res, 'Informe um numero inteiro e positivo de parcelas');
     }
     let contrato;
     await session.withTransaction(async () => {
@@ -88,12 +90,12 @@ router.post('/:id/gerar-contrato', async (req, res, next) => {
 router.put('/:id', async (req, res, next) => {
   try {
     const atual = await Orcamento.findById(req.params.id);
-    if (!atual) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!atual) return naoEncontrado(res);
 
     const payload = pick(req.body, ['obra', 'cliente', 'descricao', 'itens', 'desconto', 'acrescimo', 'status', 'dataCriacao', 'validadeDias']);
     const obraId = payload.obra || atual.obra;
     if (Array.isArray(payload.itens) && !await validarEtapasDosItens(obraId, payload.itens)) {
-      return res.status(400).json({ error: 'As etapas vinculadas devem pertencer a obra selecionada' });
+      return requisicaoInvalida(res, 'As etapas vinculadas devem pertencer a obra selecionada');
     }
     if (atual.status === 'aprovado' && payload.itens) {
       if (payload.itens.length !== atual.itens.length) {
@@ -121,7 +123,7 @@ router.put('/:id', async (req, res, next) => {
     }
 
     const doc = await Orcamento.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -129,7 +131,7 @@ router.put('/:id', async (req, res, next) => {
 router.delete('/:id', adminOnly, async (req, res, next) => {
   try {
     const doc = await Orcamento.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

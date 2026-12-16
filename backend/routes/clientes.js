@@ -2,6 +2,7 @@ import express from 'express';
 import Cliente from '../models/Cliente.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -9,7 +10,7 @@ router.use(protect);
 // GET /api/clientes
 router.get('/', async (req, res, next) => {
   try {
-    const docs = await Cliente.find().sort({ nome: 1 });
+    const docs = await Cliente.find().sort({ nome: 1 }).limit(1000);
     res.json(docs);
   } catch (err) { next(err); }
 });
@@ -18,7 +19,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const doc = await Cliente.findById(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -35,7 +36,7 @@ router.post('/', async (req, res, next) => {
 router.put('/:id', async (req, res, next) => {
   try {
     const doc = await Cliente.findByIdAndUpdate(req.params.id, pick(req.body, ['nome', 'documento', 'email', 'telefone', 'endereco', 'cidade', 'uf', 'observacoes']), { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -44,7 +45,7 @@ router.put('/:id', async (req, res, next) => {
 router.delete('/:id', adminOnly, async (req, res, next) => {
   try {
     const doc = await Cliente.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

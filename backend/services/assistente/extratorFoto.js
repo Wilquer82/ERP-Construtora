@@ -1,46 +1,68 @@
 import * as ferramentas from './ferramentas.js';
 
-async function processarComLLM(base64, prompt, responseFormat = { type: 'json_object' }) {
+async function selecionarImplementacao() {
   const { assistente } = await import('./index.js');
   const OpenAIAssistente = (await import('./OpenAIAssistente.js')).default;
   const GeminiAssistente = (await import('./GeminiAssistente.js')).default;
 
-  let implementacao;
   if (process.env.OPENAI_API_KEY) {
-    implementacao = new OpenAIAssistente();
+    return new OpenAIAssistente();
   } else if (process.env.GEMINI_API_KEY) {
-    implementacao = new GeminiAssistente();
-  } else {
-    return { isDemo: true, demo: true };
+    return new GeminiAssistente();
   }
+  return null;
+}
 
-  if (implementacao.constructor.name === 'OpenAIAssistente') {
-    const openai = await implementacao.getCliente();
-    const response = await openai.chat.completions.create({
-      model: 'gpt-4o',
-      messages: [
-        { role: 'user', content: prompt },
-        { role: 'user', content: [{ type: 'text', text: 'Extraia os dados:' }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64}` } }] }
-      ],
-      max_tokens: 800,
-      response_format: responseFormat
-    });
-    return JSON.parse(response.choices[0].message.content);
-  }
+async function chamarOpenAIVisao(implementacao, base64, prompt, texto, maxTokens, responseFormat) {
+  const openai = await implementacao.getCliente();
+  const response = await openai.chat.completions.create({
+    model: 'gpt-4o',
+    messages: [
+      { role: 'user', content: prompt },
+      { role: 'user', content: [{ type: 'text', text: texto }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64}` } }] }
+    ],
+    max_tokens: maxTokens,
+    response_format: responseFormat
+  });
+  return JSON.parse(response.choices[0].message.content);
+}
 
+async function chamarGeminiVisao(implementacao, base64, prompt) {
   const genAI = await implementacao.getGenAI();
   const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
   const result = await model.generateContent([
     prompt,
     { inlineData: { data: base64, mimeType: 'image/jpeg' } }
   ]);
-  const texto = await result.response.text();
+  return result.response.text();
+}
+
+async function processarComLLM(base64, prompt, responseFormat = { type: 'json_object' }) {
+  const implementacao = await selecionarImplementacao();
+  if (!implementacao) {
+    return { isDemo: true, demo: true };
+  }
+
+  if (implementacao.constructor.name === 'OpenAIAssistente') {
+    return chamarOpenAIVisao(implementacao, base64, prompt, 'Extraia os dados:', 800, responseFormat);
+  }
+
+  const texto = await chamarGeminiVisao(implementacao, base64, prompt);
   try {
     const match = texto.match(/\{[\s\S]*\}/);
     return JSON.parse(match ? match[0] : texto);
   } catch {
     return { raw: texto };
   }
+}
+
+async function processarImagemTipo(base64, prompt, tipo) {
+  const result = await processarComLLM(base64, prompt);
+  return {
+    ...result,
+    tipo,
+    isDemo: result.isDemo || false
+  };
 }
 
 // COMPROVANTE DE DESPESA (genérico)
@@ -55,12 +77,7 @@ export async function processarImagemComprovante(base64) {
 
 Responda JSON: { valor, data, fornecedor, formaPagamento, numeroDocumento, banco }`;
 
-  const result = await processarComLLM(base64, prompt);
-  return {
-    ...result,
-    tipo: 'comprovante_despesa',
-    isDemo: result.isDemo || false
-  };
+  return processarImagemTipo(base64, prompt, 'comprovante_despesa');
 }
 
 // BOLETO
@@ -76,12 +93,7 @@ export async function processarImagemBoleto(base64) {
 
 Responda JSON: { valor, dataVencimento, fornecedor, linhaDigitavel, numeroDocumento, banco, sacado }`;
 
-  const result = await processarComLLM(base64, prompt);
-  return {
-    ...result,
-    tipo: 'boleto',
-    isDemo: result.isDemo || false
-  };
+  return processarImagemTipo(base64, prompt, 'boleto');
 }
 
 // NOTA FISCAL
@@ -98,12 +110,7 @@ export async function processarImagemNF(base64) {
 
 Responda JSON: { valorTotal, valorLiquido, valorRetencoes, dataEmissao, numeroNF, emitente, emitenteCnpj, destinatario, destinatarioCnpj, descricao }`;
 
-  const result = await processarComLLM(base64, prompt);
-  return {
-    ...result,
-    tipo: 'nota_fiscal',
-    isDemo: result.isDemo || false
-  };
+  return processarImagemTipo(base64, prompt, 'nota_fiscal');
 }
 
 // CHEQUE
@@ -118,12 +125,7 @@ export async function processarImagemCheque(base64) {
 
 Responda JSON: { valor, data, favorecido, numeroFolha, banco, agencia, conta }`;
 
-  const result = await processarComLLM(base64, prompt);
-  return {
-    ...result,
-    tipo: 'cheque',
-    isDemo: result.isDemo || false
-  };
+  return processarImagemTipo(base64, prompt, 'cheque');
 }
 
 // PIX
@@ -139,12 +141,7 @@ export async function processarImagemPIX(base64) {
 
 Responda JSON: { valor, data, favorecido, pagador, chavePix, idTransacao, banco }`;
 
-  const result = await processarComLLM(base64, prompt);
-  return {
-    ...result,
-    tipo: 'pix',
-    isDemo: result.isDemo || false
-  };
+  return processarImagemTipo(base64, prompt, 'pix');
 }
 
 // GENÉRICO
@@ -158,30 +155,13 @@ export async function processarImagemGenerica(base64) {
 
 Responda JSON: { tipoDocumento, valor, data, partes, descricao }`;
 
-  const result = await processarComLLM(base64, prompt);
-  return {
-    ...result,
-    tipo: 'generico',
-    isDemo: result.isDemo || false
-  };
-}
-
-export function obrasAtivas(empresaId) {
-  return ferramentas.obrasAtrasadas(empresaId).then((r) => r.itens);
+  return processarImagemTipo(base64, prompt, 'generico');
 }
 
 // Classifica imagem: comprovante_abastecimento | outro
 export async function analisarImagem(base64) {
-  const { assistente } = await import('./index.js');
-  const OpenAIAssistente = (await import('./OpenAIAssistente.js')).default;
-  const GeminiAssistente = (await import('./GeminiAssistente.js')).default;
-
-  let implementacao;
-  if (process.env.OPENAI_API_KEY) {
-    implementacao = new OpenAIAssistente();
-  } else if (process.env.GEMINI_API_KEY) {
-    implementacao = new GeminiAssistente();
-  } else {
+  const implementacao = await selecionarImplementacao();
+  if (!implementacao) {
     return {
       tipo: 'comprovante_abastecimento',
       dados: {
@@ -207,29 +187,10 @@ Se for outro: {tipo:'outro', resumo:STRING}
 Responda APENAS JSON, sem markdown.`;
 
   if (implementacao.constructor.name === 'OpenAIAssistente') {
-    const openai = await implementacao.getCliente();
-    const response = await openai.chat.completions.create({
-      model: 'gpt-4o',
-      messages: [
-        { role: 'user', content: prompt },
-        { role: 'user', content: [
-          { type: 'text', text: 'Classifique esta imagem:' },
-          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64}` } }
-        ] }
-      ],
-      max_tokens: 600,
-      response_format: { type: 'json_object' }
-    });
-    return JSON.parse(response.choices[0].message.content);
+    return chamarOpenAIVisao(implementacao, base64, prompt, 'Classifique esta imagem:', 600, { type: 'json_object' });
   }
 
-  const genAI = await implementacao.getGenAI();
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-  const result = await model.generateContent([
-    prompt,
-    { inlineData: { data: base64, mimeType: 'image/jpeg' } }
-  ]);
-  const texto = await result.response.text();
+  const texto = await chamarGeminiVisao(implementacao, base64, prompt);
   try {
     const match = texto.match(/\{[\s\S]*\}/);
     return JSON.parse(match[0]);

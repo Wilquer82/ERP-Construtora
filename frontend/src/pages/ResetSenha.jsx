@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { mensagemErroApi } from '../utils/formulario.js';
 
 export default function ResetSenha() {
   const { redefinirSenha } = useAuth();
@@ -24,7 +25,7 @@ export default function ResetSenha() {
       await redefinirSenha(token, novaSenha);
       navigate('/login', { replace: true, state: { mensagem: 'Senha definida. Entre e conclua a troca obrigatoria, se solicitada.' } });
     } catch (error) {
-      setErro(error.response?.data?.error || 'Link invalido, expirado ou ja utilizado.');
+      setErro(mensagemErroApi(error, 'Link invalido, expirado ou ja utilizado.'));
     } finally {
       setCarregando(false);
     }

@@ -2,6 +2,8 @@ import express from 'express';
 import crypto from 'node:crypto';
 import Obra from '../models/Obra.js';
 import Lancamento from '../models/Lancamento.js';
+import MensagemAssistente from '../models/MensagemAssistente.js';
+import mongoose from 'mongoose';
 import { runWithTenant } from '../middleware/tenantContext.js';
 
 // Endpoint dedicado de integracao da Muse do cliente.
@@ -67,6 +69,96 @@ export function autenticarIntegracao(req, res, next) {
 
 const router = express.Router();
 router.use(autenticarIntegracao);
+
+// Ponte Assistente x Muse do cliente: a tela do Assistente grava a pergunta
+// como pendente (origem 'muse') e a Muse do cliente le e responde por aqui.
+export function validarRespostaMuse(resposta) {
+  if (typeof resposta !== 'string' || resposta.trim().length === 0) {
+    return 'resposta e obrigatoria';
+  }
+  if (resposta.trim().length > 8000) {
+    return 'resposta muito longa (max 8000 caracteres)';
+  }
+  return null;
+}
+
+// Decide o desfecho de responder uma mensagem: so pendente da empresa da chave.
+export function decidirRespostaMensagem(mensagem, empresaId) {
+  if (!mensagem || String(mensagem.empresa) !== String(empresaId)) return 404;
+  if (mensagem.status !== 'pendente') return 409;
+  return 200;
+}
+
+// GET /api/integrations/mimo/mensagens
+// Perguntas pendentes da empresa da chave, da mais antiga para a mais nova.
+router.get('/mensagens', async (req, res, next) => {
+  try {
+    const mensagens = await runWithTenant(
+      { empresaId: req.integracaoEmpresaId },
+      () => MensagemAssistente.find({
+        empresa: req.integracaoEmpresaId,
+        status: 'pendente',
+        origem: 'muse'
+      })
+        .sort({ createdAt: 1 })
+        .limit(50)
+        .populate('usuario', 'nome')
+        .select('pergunta usuario createdAt')
+        .lean()
+    );
+    return res.json(mensagens.map((m) => ({
+      id: m._id,
+      pergunta: m.pergunta,
+      usuario: m.usuario?.nome || '',
+      createdAt: m.createdAt
+    })));
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/integrations/mimo/mensagens/:id/resposta
+// Body: { resposta }
+router.post('/mensagens/:id/resposta', async (req, res, next) => {
+  try {
+    const erroValidacao = validarRespostaMuse(req.body?.resposta);
+    if (erroValidacao) return res.status(400).json({ error: erroValidacao });
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'mensagem_nao_encontrada' });
+    }
+
+    const resultado = await runWithTenant(
+      { empresaId: req.integracaoEmpresaId },
+      async () => {
+        const mensagem = await MensagemAssistente.findById(req.params.id)
+          .select('empresa status')
+          .lean();
+        const decisao = decidirRespostaMensagem(mensagem, req.integracaoEmpresaId);
+        if (decisao !== 200) return decisao;
+        // Update condicional ao status pendente: duas respostas simultaneas,
+        // so a primeira grava; a segunda cai no 409.
+        const atualizada = await MensagemAssistente.findOneAndUpdate(
+          { _id: req.params.id, empresa: req.integracaoEmpresaId, status: 'pendente' },
+          {
+            $set: {
+              resposta: req.body.resposta.trim(),
+              status: 'respondida',
+              respondidaEm: new Date()
+            }
+          },
+          { new: true }
+        ).select('_id');
+        return atualizada ? 200 : 409;
+      }
+    );
+
+    if (resultado === 404) return res.status(404).json({ error: 'mensagem_nao_encontrada' });
+    if (resultado === 409) return res.status(409).json({ error: 'mensagem_ja_respondida' });
+    return res.json({ ok: true, id: req.params.id });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // POST /api/integrations/mimo/despesa
 // Body: { obra, descricao, categoria, valor, dataVencimento, fornecedor,

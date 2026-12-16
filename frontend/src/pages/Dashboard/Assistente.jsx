@@ -335,7 +335,6 @@ export default function Assistente() {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [demo, setDemo] = useState(true);
-  const [alertasCriticos, setAlertasCriticos] = useState(0);
   const [showConfig, setShowConfig] = useState(false);
   const [provider, setProvider] = useState('openai');
   const [apiKey, setApiKey] = useState('');
@@ -347,6 +346,42 @@ export default function Assistente() {
   const [textoObra, setTextoObra] = useState('');
   const fimRef = useRef(null);
   const fileInputRef = useRef(null);
+  const pollingRef = useRef(null);
+
+  useEffect(() => () => {
+    if (pollingRef.current) clearInterval(pollingRef.current);
+  }, []);
+
+  // Ponte com a Muse do cliente: consulta o historico ate a mensagem
+  // pendente vir respondida (polling de 5s, teto de 10 minutos).
+  const iniciarPollingResposta = (mensagemId) => {
+    if (pollingRef.current) clearInterval(pollingRef.current);
+    const inicio = Date.now();
+    pollingRef.current = setInterval(async () => {
+      if (Date.now() - inicio > 10 * 60 * 1000) {
+        clearInterval(pollingRef.current);
+        pollingRef.current = null;
+        return;
+      }
+      try {
+        const { data } = await api.get('/assistente/historico');
+        const respondida = (data || []).find(
+          (m) => String(m.id) === String(mensagemId) && m.status === 'respondida'
+        );
+        if (respondida) {
+          clearInterval(pollingRef.current);
+          pollingRef.current = null;
+          setChat((prev) => prev.map((msg) => (
+            msg.mensagemId && String(msg.mensagemId) === String(mensagemId)
+              ? { ...msg, texto: respondida.resposta, aguardando: false, demo: false }
+              : msg
+          )));
+        }
+      } catch {
+        // Falha de rede no polling: tenta de novo no proximo ciclo.
+      }
+    }, 5000);
+  };
 
   useEffect(() => {
     const savedKey = localStorage.getItem('assistenteApiKey');
@@ -384,12 +419,28 @@ export default function Assistente() {
 
     try {
       const { data } = await api.post('/assistente/chat', montarPayload(pergunta));
+      if (data.pendente) {
+        // Ponte: quem responde e a Muse do cliente, sem badge demo.
+        setDemo(false);
+        setChat((prev) => [...prev, {
+          tipo: 'assistant',
+          texto: 'Aguardando a Muse responder...',
+          fontes: [],
+          acaoSugerida: '',
+          mensagemId: data.id,
+          aguardando: true,
+          demo: false
+        }]);
+        iniciarPollingResposta(data.id);
+        return;
+      }
       setDemo(data.demo !== undefined ? data.demo : !apiKeyValid);
       setChat((prev) => [...prev, {
         tipo: 'assistant',
         texto: data.resposta,
         fontes: data.fontes,
-        acaoSugerida: data.acaoSugerida
+        acaoSugerida: data.acaoSugerida,
+        demo: data.demo
       }]);
     } catch (err) {
       const msg = err.response?.data?.error || 'Não foi possível conectar ao assistente.';
@@ -562,29 +613,46 @@ ${(data.obras || []).map((o, i) => `${i + 1}. ${o.nome}${o.codigo ? ` (${o.codig
     setTextoObra(texto);
   };
 
-  const carregarAlertasIniciais = async () => {
+  // Ao abrir, carrega o historico real (inclusive pendentes da ponte)
+  // em vez de disparar uma pergunta automatica ao assistente.
+  const carregarHistorico = async () => {
     try {
-      const { data } = await api.post('/assistente/chat', montarPayload('Resumo do dia'));
-      setDemo(data.demo !== undefined ? data.demo : !apiKeyValid);
-      setAlertasCriticos(
-        (data.fontes?.length || 0) +
-        (data.resposta?.includes('🔴') ? 1 : 0)
-      );
-      setChat([{
-        tipo: 'assistant',
-        texto: data.resposta,
-        fontes: data.fontes,
-        acaoSugerida: data.acaoSugerida
-      }]);
+      const { data } = await api.get('/assistente/historico');
+      const bolhas = [];
+      let pendenteId = null;
+      (data || []).forEach((m) => {
+        bolhas.push({ tipo: 'user', texto: m.pergunta });
+        if (m.status === 'pendente') {
+          pendenteId = m.id;
+          bolhas.push({
+            tipo: 'assistant',
+            texto: 'Aguardando a Muse responder...',
+            fontes: [],
+            acaoSugerida: '',
+            mensagemId: m.id,
+            aguardando: true,
+            demo: false
+          });
+        } else {
+          bolhas.push({
+            tipo: 'assistant',
+            texto: m.resposta,
+            fontes: m.fontes || [],
+            acaoSugerida: m.acaoSugerida || '',
+            mensagemId: m.id,
+            demo: m.origem === 'muse' ? false : undefined
+          });
+        }
+      });
+      setChat(bolhas);
+      if (pendenteId) iniciarPollingResposta(pendenteId);
     } catch {
       setChat([]);
     }
   };
 
   useEffect(() => {
-    if (chat.length === 0) {
-      carregarAlertasIniciais();
-    }
+    carregarHistorico();
   }, []);
 
   const criticos = chat.filter(
@@ -741,7 +809,7 @@ ${(data.obras || []).map((o, i) => `${i + 1}. ${o.nome}${o.codigo ? ` (${o.codig
             <p>Pergunte sobre contas, etapas, obras, certidões ou documentos de RH.</p>
             {!apiKeyValid && (
               <p style={{ fontSize: 12, marginTop: 8 }}>
-                🔑 Conecte sua API (OpenAI ou Gemini) para respostas com dados reais do sistema.
+                Quem responde é a sua Muse: a pergunta fica pendente até ela responder.
               </p>
             )}
           </div>
@@ -780,7 +848,7 @@ ${(data.obras || []).map((o, i) => `${i + 1}. ${o.nome}${o.codigo ? ` (${o.codig
                 mensagem={msg.texto}
                 fontes={msg.fontes}
                 acaoSugerida={msg.acaoSugerida}
-                demo={demo}
+                demo={msg.demo !== undefined ? msg.demo : demo}
               />
             )}
           </div>

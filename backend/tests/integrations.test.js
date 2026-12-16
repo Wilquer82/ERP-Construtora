@@ -1,6 +1,8 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizarTexto, casarObra, autenticarIntegracao } from '../routes/integrations.js';
+import { normalizarTexto, casarObra, autenticarIntegracao, validarRespostaMuse, decidirRespostaMensagem } from '../routes/integrations.js';
+import { modoPonteAtivo } from '../routes/assistente.js';
+import MensagemAssistente from '../models/MensagemAssistente.js';
 
 const obras = [
   { _id: '1', codigo: 'OB-01', nome: 'UBS DON BRUNO – Hortolândia', status: 'em_andamento' },
@@ -86,5 +88,68 @@ describe('autenticarIntegracao', () => {
     const { req, avancou } = chamar('chave-certa-longa');
     assert.equal(avancou, true);
     assert.equal(req.integracaoEmpresaId, 'empresa-1');
+  });
+});
+
+describe('ponte Assistente x Muse do cliente', () => {
+  it('modo ponte ativo sem chave no corpo e sem chave no servidor', () => {
+    assert.equal(modoPonteAtivo({}, {}), true);
+    assert.equal(modoPonteAtivo({ provider: 'openai' }, {}), true);
+  });
+
+  it('chave propria no corpo desliga a ponte', () => {
+    assert.equal(modoPonteAtivo({ provider: 'openai', apiKey: 'sk-x' }, {}), false);
+  });
+
+  it('chave de IA no servidor desliga a ponte', () => {
+    assert.equal(modoPonteAtivo({}, { OPENAI_API_KEY: 'sk-x' }), false);
+    assert.equal(modoPonteAtivo({}, { GEMINI_API_KEY: 'AI-x' }), false);
+  });
+
+  it('mensagem pendente da ponte valida sem resposta', async () => {
+    const msg = new MensagemAssistente({
+      empresa: '859ee76b83f0dde3c40e7c75',
+      pergunta: 'Como estao as obras?',
+      resposta: '',
+      status: 'pendente',
+      origem: 'muse'
+    });
+    await msg.validate();
+    assert.equal(msg.status, 'pendente');
+    assert.equal(msg.origem, 'muse');
+  });
+
+  it('defaults preservam o comportamento antigo', () => {
+    const msg = new MensagemAssistente({ pergunta: 'oi', resposta: 'ola' });
+    assert.equal(msg.status, 'respondida');
+    assert.equal(msg.origem, 'assistente');
+  });
+
+  it('validarRespostaMuse exige texto de 1 a 8000 caracteres', () => {
+    assert.ok(validarRespostaMuse(''));
+    assert.ok(validarRespostaMuse('   '));
+    assert.ok(validarRespostaMuse(42));
+    assert.ok(validarRespostaMuse('x'.repeat(8001)));
+    assert.equal(validarRespostaMuse('Resposta da Muse'), null);
+    assert.equal(validarRespostaMuse('x'.repeat(8000)), null);
+  });
+
+  it('decidirRespostaMensagem: 404 inexistente ou de outra empresa', () => {
+    assert.equal(decidirRespostaMensagem(null, 'empresa-1'), 404);
+    assert.equal(
+      decidirRespostaMensagem({ empresa: 'empresa-2', status: 'pendente' }, 'empresa-1'),
+      404
+    );
+  });
+
+  it('decidirRespostaMensagem: 409 ja respondida, 200 pendente da empresa', () => {
+    assert.equal(
+      decidirRespostaMensagem({ empresa: 'empresa-1', status: 'respondida' }, 'empresa-1'),
+      409
+    );
+    assert.equal(
+      decidirRespostaMensagem({ empresa: 'empresa-1', status: 'pendente' }, 'empresa-1'),
+      200
+    );
   });
 });

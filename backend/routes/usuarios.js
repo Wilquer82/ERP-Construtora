@@ -6,13 +6,14 @@ import { pick } from '../utils/fields.js';
 import { isValidEmail } from '../utils/security.js';
 import { sendInvitation } from '../services/invitations.js';
 import { randomBytes } from 'node:crypto';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
 
 router.get('/', adminOnly, async (req, res, next) => {
   try {
-    const users = await User.find().sort({ nome: 1 }).select('-senha');
+    const users = await User.find().sort({ nome: 1 }).limit(1000).select('-senha');
     res.json(users);
   } catch (err) { next(err); }
 });
@@ -20,12 +21,12 @@ router.get('/', adminOnly, async (req, res, next) => {
 router.post('/', adminOnly, async (req, res, next) => {
   try {
     const { nome, email, role, ativo, obras } = req.body || {};
-    if (!nome || !email) return res.status(400).json({ error: 'Preencha nome e email' });
+    if (!nome || !email) return requisicaoInvalida(res, 'Preencha nome e email');
     const emailNormalizado = String(email).trim().toLowerCase();
-    if (!isValidEmail(emailNormalizado)) return res.status(400).json({ error: 'Email invalido' });
-    if (ativo === false) return res.status(400).json({ error: 'Ative o usuario para enviar o convite por email' });
+    if (!isValidEmail(emailNormalizado)) return requisicaoInvalida(res, 'Email invalido');
+    if (ativo === false) return requisicaoInvalida(res, 'Ative o usuario para enviar o convite por email');
     const exists = await User.findOne({ email: emailNormalizado });
-    if (exists) return res.status(400).json({ error: 'Email ja cadastrado' });
+    if (exists) return requisicaoInvalida(res, 'Email ja cadastrado');
     const user = await User.create({
       nome: String(nome).trim(),
       email: emailNormalizado,
@@ -60,11 +61,11 @@ router.post('/', adminOnly, async (req, res, next) => {
 router.post('/:id/convite', adminOnly, async (req, res, next) => {
   try {
     const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json({ error: 'Usuario nao encontrado' });
+    if (!user) return naoEncontrado(res, 'Usuario nao encontrado');
     if (user.superAdmin && !req.user.superAdmin) {
       return res.status(403).json({ error: 'Somente o super-administrador pode alterar esta conta' });
     }
-    if (!user.ativo) return res.status(400).json({ error: 'Ative o usuario antes de enviar o convite' });
+    if (!user.ativo) return requisicaoInvalida(res, 'Ative o usuario antes de enviar o convite');
 
     await sendInvitation(user);
     user.trocarSenha = true;
@@ -80,7 +81,7 @@ router.post('/:id/convite', adminOnly, async (req, res, next) => {
 router.put('/:id', adminOnly, async (req, res, next) => {
   try {
     const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json({ error: 'Usuario nao encontrado' });
+    if (!user) return naoEncontrado(res, 'Usuario nao encontrado');
     if (user.superAdmin && !req.user.superAdmin) {
       return res.status(403).json({ error: 'Somente o super-administrador pode alterar esta conta' });
     }
@@ -89,7 +90,7 @@ router.put('/:id', adminOnly, async (req, res, next) => {
     if (payload.nome) user.nome = String(payload.nome).trim();
     if (payload.email) {
       user.email = String(payload.email).trim().toLowerCase();
-      if (!isValidEmail(user.email)) return res.status(400).json({ error: 'Email invalido' });
+      if (!isValidEmail(user.email)) return requisicaoInvalida(res, 'Email invalido');
     }
     if (payload.role && ['admin', 'usuario'].includes(payload.role)) user.role = payload.role;
     if (typeof payload.ativo === 'boolean') user.ativo = payload.ativo;
@@ -110,9 +111,9 @@ router.put('/:id', adminOnly, async (req, res, next) => {
 
 router.delete('/:id', adminOnly, async (req, res, next) => {
   try {
-    if (req.user.id === req.params.id) return res.status(400).json({ error: 'Nao e possivel excluir o proprio usuario' });
+    if (req.user.id === req.params.id) return requisicaoInvalida(res, 'Nao e possivel excluir o proprio usuario');
     const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json({ error: 'Usuario nao encontrado' });
+    if (!user) return naoEncontrado(res, 'Usuario nao encontrado');
     if (user.superAdmin && !req.user.superAdmin) {
       return res.status(403).json({ error: 'Somente o super-administrador pode excluir esta conta' });
     }

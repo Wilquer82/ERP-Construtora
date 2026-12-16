@@ -189,7 +189,7 @@ async function iniciar() {
 	await criarAssistente();
 	const { iniciarScheduler } = await import('./services/assistente/scheduler.js');
 	iniciarScheduler();
-	app.listen(PORT, () => console.log(`Servidor rodando na porta ${PORT}`));
+	app.listen(PORT, () => console.info(`Servidor rodando na porta ${PORT}`));
 }
 
 iniciar().catch((err) => {

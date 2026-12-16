@@ -11,12 +11,28 @@ const baixarArquivo = (conteudo, nomeArquivo, tipo = 'application/octet-stream')
   URL.revokeObjectURL(link.href);
 };
 
+
+const slugArquivo = (valor, padrao) => (valor || padrao).replace(/\s+/g, '-').toLowerCase();
+
+const tabelaPdf = (doc, head, body, startY, fontSize, margin) => {
+  autoTable(doc, {
+    head: [head],
+    body,
+    startY,
+    styles: { fontSize },
+    headStyles: { fillColor: [20, 84, 130] },
+    ...(margin ? { margin } : {})
+  });
+};
+
+const totalItem = (item) => Number(item.quantidade || 0) * Number(item.custoUnitario || 0);
+
 export function exportarOrcamentoPdf(orcamento) {
   const doc = new jsPDF();
   const dataAtual = new Date().toLocaleDateString('pt-BR');
   const clienteNome = orcamento.cliente?.nome || 'Cliente não informado';
   const obraNome = orcamento.obra?.nome || 'Obra não informada';
-  const subtotal = (orcamento.itens || []).reduce((acc, item) => acc + (Number(item.quantidade || 0) * Number(item.custoUnitario || 0)), 0);
+  const subtotal = (orcamento.itens || []).reduce((acc, item) => acc + totalItem(item), 0);
   const desconto = Number(orcamento.desconto || 0);
   const acrescimo = Number(orcamento.acrescimo || 0);
   const total = subtotal - desconto + acrescimo;
@@ -40,17 +56,10 @@ export function exportarOrcamentoPdf(orcamento) {
     item.unidade || 'und',
     Number(item.quantidade || 0),
     fmtMoeda(item.custoUnitario || 0),
-    fmtMoeda((Number(item.quantidade || 0) * Number(item.custoUnitario || 0)))
+    fmtMoeda(totalItem(item))
   ]);
 
-  autoTable(doc, {
-    head: [['Item', 'Descrição', 'Unidade', 'Qtd', 'Preço unitário', 'Total']],
-    body: rows,
-    startY: 72,
-    styles: { fontSize: 8 },
-    headStyles: { fillColor: [20, 84, 130] },
-    margin: { left: 14, right: 14 }
-  });
+  tabelaPdf(doc, ['Item', 'Descrição', 'Unidade', 'Qtd', 'Preço unitário', 'Total'], rows, 72, 8, { left: 14, right: 14 });
 
   const finalY = doc.lastAutoTable.finalY + 12;
   doc.setFontSize(10);
@@ -64,7 +73,7 @@ export function exportarOrcamentoPdf(orcamento) {
   doc.line(14, finalY + 44, 90, finalY + 44);
   doc.text(`Validade: ${orcamento.validadeDias || 30} dias`, 14, finalY + 52);
 
-  doc.save(`orcamento-${(orcamento.obra?.nome || 'obra').replace(/\s+/g, '-').toLowerCase()}.pdf`);
+  doc.save(`orcamento-${slugArquivo(orcamento.obra?.nome, 'obra')}.pdf`);
 }
 
 export function exportarContratoPdf(contrato) {
@@ -101,28 +110,39 @@ export function exportarContratoPdf(contrato) {
   doc.text('Assinatura da construtora', 120, 170);
   doc.line(120, 174, 190, 174);
 
-  doc.save(`contrato-${(contrato.numero || 'contrato').replace(/\s+/g, '-').toLowerCase()}.pdf`);
+  doc.save(`contrato-${slugArquivo(contrato.numero, 'contrato')}.pdf`);
 }
 
-export function exportarFinanceiroCsv(lancamentos) {
-  const header = ['Tipo', 'Descrição', 'Categoria', 'Valor', 'Vencimento', 'Pagamento', 'Status', 'Obra', 'Cliente', 'Fornecedor', 'Conta bancária', 'Conciliado'];
-  const rows = (lancamentos || []).map((item) => [
+function linhaFinanceiro(item, formatarValor, formatarData) {
+  return [
     item.tipo || '',
     item.descricao || '',
     item.categoria || '',
-    Number(item.valor || 0).toFixed(2),
-    item.dataVencimento ? new Date(item.dataVencimento).toLocaleDateString('pt-BR') : '',
-    item.dataPagamento ? new Date(item.dataPagamento).toLocaleDateString('pt-BR') : '',
+    formatarValor(item.valor),
+    item.dataVencimento ? formatarData(item.dataVencimento) : '',
+    item.dataPagamento ? formatarData(item.dataPagamento) : '',
     item.status || '',
     item.obra?.nome || '',
     item.cliente?.nome || '',
     item.fornecedorVinculado?.nome || item.fornecedor || '',
     item.contaBancaria?.nome || '',
     item.movimentoBancario ? 'Sim' : 'Não'
-  ]);
+  ];
+}
 
-  const csv = [header, ...rows].map((linha) => linha.map((valor) => `"${String(valor).replace(/"/g, '""')}"`).join(',')).join('\n');
-  baixarArquivo(`\uFEFF${csv}`, 'financeiro-export.csv', 'text/csv;charset=utf-8;');
+function linhasFinanceiro(lancamentos, formatarValor, formatarData) {
+  const header = ['Tipo', 'Descrição', 'Categoria', 'Valor', 'Vencimento', 'Pagamento', 'Status', 'Obra', 'Cliente', 'Fornecedor', 'Conta bancária', 'Conciliado'];
+  const rows = (lancamentos || []).map((item) => linhaFinanceiro(item, formatarValor, formatarData));
+  return [header, ...rows];
+}
+
+export function exportarFinanceiroCsv(lancamentos) {
+  const linhas = linhasFinanceiro(
+    lancamentos,
+    (valor) => Number(valor || 0).toFixed(2),
+    (data) => new Date(data).toLocaleDateString('pt-BR')
+  );
+  baixarCsv('financeiro-export.csv', linhas);
 }
 
 async function baixarExcel(nomeArquivo, folhas) {
@@ -143,41 +163,35 @@ function baixarCsv(nomeArquivo, linhas) {
 }
 
 export async function exportarFinanceiroExcel(lancamentos, mes) {
-  const header = ['Tipo', 'Descrição', 'Categoria', 'Valor', 'Vencimento', 'Pagamento', 'Status', 'Obra', 'Cliente', 'Fornecedor', 'Conta bancária', 'Conciliado'];
-  const rows = (lancamentos || []).map((item) => [
-    item.tipo || '',
+  const linhas = linhasFinanceiro(
+    lancamentos,
+    (valor) => Number(valor || 0),
+    (data) => new Date(data)
+  );
+  await baixarExcel(`financeiro-${mes}.xlsx`, [{ nome: 'Financeiro', linhas }]);
+}
+
+function linhaOrcamento(orcamento, item) {
+  return [
+    orcamento.obra?.nome || '',
+    orcamento.cliente?.nome || '',
+    orcamento.descricao || '',
+    orcamento.status || '',
     item.descricao || '',
-    item.categoria || '',
-    Number(item.valor || 0),
-    item.dataVencimento ? new Date(item.dataVencimento) : '',
-    item.dataPagamento ? new Date(item.dataPagamento) : '',
-    item.status || '',
-    item.obra?.nome || '',
-    item.cliente?.nome || '',
-    item.fornecedorVinculado?.nome || item.fornecedor || '',
-    item.contaBancaria?.nome || '',
-    item.movimentoBancario ? 'Sim' : 'Não'
-  ]);
-  await baixarExcel(`financeiro-${mes}.xlsx`, [{ nome: 'Financeiro', linhas: [header, ...rows] }]);
+    item.unidade || '',
+    Number(item.quantidade || 0),
+    Number(item.custoUnitario || 0),
+    totalItem(item),
+    item.materialVinculado?.nome || '',
+    item.etapa?.descricao || ''
+  ];
 }
 
 function linhasOrcamentos(orcamentos) {
   const linhas = [['Obra', 'Cliente', 'Descrição', 'Status', 'Item', 'Unidade', 'Quantidade', 'Custo unitário', 'Total item', 'Material', 'Etapa']];
   for (const orcamento of orcamentos || []) {
     for (const item of orcamento.itens || []) {
-      linhas.push([
-        orcamento.obra?.nome || '',
-        orcamento.cliente?.nome || '',
-        orcamento.descricao || '',
-        orcamento.status || '',
-        item.descricao || '',
-        item.unidade || '',
-        Number(item.quantidade || 0),
-        Number(item.custoUnitario || 0),
-        Number(item.quantidade || 0) * Number(item.custoUnitario || 0),
-        item.materialVinculado?.nome || '',
-        item.etapa?.descricao || ''
-      ]);
+      linhas.push(linhaOrcamento(orcamento, item));
     }
   }
   return linhas;
@@ -231,49 +245,37 @@ export function exportarRelatorioObraPdf(relatorio) {
   doc.text(`Avanço físico: ${Number(obra.percentualConclusao || 0)}%`, 14, 41);
   doc.text(`Orçamento consumido: ${fmtMoeda(obra.valorConsumido)} de ${fmtMoeda(obra.valorOrcamentoComparativo)} (${Number(obra.percentualFinanceiro || 0)}%)`, 14, 48);
 
-  autoTable(doc, {
-    head: [['Data', 'Etapa', 'Quantidade', 'Preço unitário', 'Valor medido', 'Observação']],
-    body: (medicoes || []).map((medicao) => [
+  tabelaPdf(doc, ['Data', 'Etapa', 'Quantidade', 'Preço unitário', 'Valor medido', 'Observação'],
+    (medicoes || []).map((medicao) => [
       new Date(medicao.data).toLocaleDateString('pt-BR'),
       medicao.etapa?.descricao || '-',
       `${medicao.quantidade} ${medicao.etapa?.unidade || ''}`,
       fmtMoeda(medicao.etapa?.precoUnitario || 0),
       fmtMoeda(Number(medicao.quantidade || 0) * Number(medicao.etapa?.precoUnitario || 0)),
       medicao.observacao || '-'
-    ]),
-    startY: 56,
-    styles: { fontSize: 7 },
-    headStyles: { fillColor: [20, 84, 130] }
-  });
+    ]), 56, 7);
 
-  autoTable(doc, {
-    head: [['Vencimento', 'Tipo', 'Descrição', 'Valor', 'Status', 'Conta bancária']],
-    body: (lancamentos || []).map((item) => [
+  tabelaPdf(doc, ['Vencimento', 'Tipo', 'Descrição', 'Valor', 'Status', 'Conta bancária'],
+    (lancamentos || []).map((item) => [
       new Date(item.dataVencimento).toLocaleDateString('pt-BR'),
       item.tipo,
       item.descricao,
       fmtMoeda(item.valor),
       item.status,
       item.contaBancaria?.nome || '-'
-    ]),
-    startY: doc.lastAutoTable.finalY + 8,
-    styles: { fontSize: 7 },
-    headStyles: { fillColor: [20, 84, 130] }
-  });
+    ]), doc.lastAutoTable.finalY + 8, 7);
 
-  autoTable(doc, {
-    head: [['Material', 'Estoque atual', 'Mínimo', 'Entradas no período', 'Saídas no período']],
-    body: (estoque || []).map((item) => [
+  const somaMovimentos = (item, tipo) => item.movimentosPeriodo
+    .filter((movimento) => movimento.tipo === tipo)
+    .reduce((total, movimento) => total + Number(movimento.quantidade || 0), 0);
+  tabelaPdf(doc, ['Material', 'Estoque atual', 'Mínimo', 'Entradas no período', 'Saídas no período'],
+    (estoque || []).map((item) => [
       item.nome,
       `${item.estoqueAtual} ${item.unidade}`,
       `${item.estoqueMinimo} ${item.unidade}`,
-      item.movimentosPeriodo.filter((movimento) => movimento.tipo === 'entrada').reduce((total, movimento) => total + Number(movimento.quantidade || 0), 0),
-      item.movimentosPeriodo.filter((movimento) => movimento.tipo === 'saida').reduce((total, movimento) => total + Number(movimento.quantidade || 0), 0)
-    ]),
-    startY: doc.lastAutoTable.finalY + 8,
-    styles: { fontSize: 7 },
-    headStyles: { fillColor: [20, 84, 130] }
-  });
+      somaMovimentos(item, 'entrada'),
+      somaMovimentos(item, 'saida')
+    ]), doc.lastAutoTable.finalY + 8, 7);
 
-  doc.save(`relatorio-obra-${String(obra.nome || 'obra').replace(/\s+/g, '-').toLowerCase()}.pdf`);
+  doc.save(`relatorio-obra-${slugArquivo(String(obra.nome || 'obra'), 'obra')}.pdf`);
 }

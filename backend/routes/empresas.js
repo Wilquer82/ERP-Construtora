@@ -17,6 +17,7 @@ import { protect, superAdminOnly } from '../middleware/auth.js';
 import { runWithTenant } from '../middleware/tenantContext.js';
 import { isValidEmail } from '../utils/security.js';
 import { sendInvitation } from '../services/invitations.js';
+import { requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 const tenantModels = [
@@ -46,7 +47,7 @@ router.post('/', async (req, res, next) => {
       || typeof adminNome !== 'string' || !adminNome.trim()
       || !isValidEmail(adminEmail)
     ) {
-      return res.status(400).json({ error: 'Informe nome, slug, nome e email do administrador validos' });
+      return requisicaoInvalida(res, 'Informe nome, slug, nome e email do administrador validos');
     }
 
     const normalizedSlug = slug.trim().toLowerCase();

@@ -7,6 +7,7 @@ import Lancamento from '../models/Lancamento.js';
 import VinculoMovimentacao from '../models/VinculoMovimentacao.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -16,7 +17,8 @@ router.get('/reembolsos', async (req, res, next) => {
   try {
     const docs = await Reembolso.find()
       .populate('centroCusto', 'nome')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(1000);
     res.json(docs);
   } catch (err) { next(err); }
 });
@@ -25,7 +27,7 @@ router.get('/reembolsos/:id', async (req, res, next) => {
   try {
     const doc = await Reembolso.findById(req.params.id)
       .populate('centroCusto', 'nome');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -42,7 +44,7 @@ router.put('/reembolsos/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['beneficiario', 'documento', 'centroCusto', 'observacoes']);
     const doc = await Reembolso.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -50,7 +52,7 @@ router.put('/reembolsos/:id', adminOnly, async (req, res, next) => {
 router.delete('/reembolsos/:id', adminOnly, async (req, res, next) => {
   try {
     const reembolso = await Reembolso.findById(req.params.id);
-    if (!reembolso) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!reembolso) return naoEncontrado(res);
     
     const temItens = await ItemReembolso.exists({ reembolso: reembolso._id });
     if (temItens) return res.status(409).json({ error: 'Reembolso possui itens, nao pode ser excluido' });
@@ -77,7 +79,7 @@ router.post('/reembolsos/:reembolsoId/itens', adminOnly, async (req, res, next) 
   try {
     const { reembolsoId } = req.params;
     const reembolso = await Reembolso.findById(reembolsoId);
-    if (!reembolso) return res.status(404).json({ error: 'Reembolso nao encontrado' });
+    if (!reembolso) return naoEncontrado(res, 'Reembolso nao encontrado');
 
     const payload = pick(req.body, ['dataDespesa', 'valor', 'centroCusto', 'categoria', 'descricao', 'comprovante']);
 
@@ -108,7 +110,7 @@ router.put('/itens-reembolso/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['dataDespesa', 'valor', 'centroCusto', 'categoria', 'descricao', 'comprovante']);
     const item = await ItemReembolso.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true, session });
-    if (!item) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!item) return naoEncontrado(res);
 
     // Atualiza valor total do reembolso
     const reembolso = await Reembolso.findById(item.reembolso).session(session);
@@ -128,7 +130,7 @@ router.delete('/itens-reembolso/:id', adminOnly, async (req, res, next) => {
   const session = await mongoose.startSession();
   try {
     const item = await ItemReembolso.findById(req.params.id).session(session);
-    if (!item) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!item) return naoEncontrado(res);
 
     const reembolsoId = item.reembolso;
     await item.deleteOne({ session });
@@ -165,7 +167,7 @@ router.post('/reembolsos/:reembolsoId/pagamentos', adminOnly, async (req, res, n
   try {
     const { reembolsoId } = req.params;
     const reembolso = await Reembolso.findById(reembolsoId);
-    if (!reembolso) return res.status(404).json({ error: 'Reembolso nao encontrado' });
+    if (!reembolso) return naoEncontrado(res, 'Reembolso nao encontrado');
 
     const payload = pick(req.body, ['itemReembolso', 'dataPagamento', 'valor', 'empresaPagadora', 'contaBancaria', 'comprovante', 'observacao']);
 
@@ -197,7 +199,7 @@ router.put('/pagamentos-reembolso/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['dataPagamento', 'valor', 'contaBancaria', 'comprovante', 'observacao']);
     const doc = await PagamentoReembolso.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     await doc.populate('contaBancaria', 'nome banco numeroConta');
     res.json(doc);
   } catch (err) { next(err); }
@@ -206,7 +208,7 @@ router.put('/pagamentos-reembolso/:id', adminOnly, async (req, res, next) => {
 router.delete('/pagamentos-reembolso/:id', adminOnly, async (req, res, next) => {
   try {
     const doc = await PagamentoReembolso.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
@@ -216,7 +218,7 @@ router.post('/itens-reembolso/:id/criar-despesa', adminOnly, async (req, res, ne
   const session = await mongoose.startSession();
   try {
     const item = await ItemReembolso.findById(req.params.id).session(session);
-    if (!item) return res.status(404).json({ error: 'Item nao encontrado' });
+    if (!item) return naoEncontrado(res, 'Item nao encontrado');
     if (item.despesaVinculada) return res.status(409).json({ error: 'Item ja possui despesa vinculada' });
 
     const { descricao, categoria, formaPagamento, observacoes } = req.body;
@@ -262,7 +264,7 @@ router.get('/reembolsos/:id/resumo', async (req, res, next) => {
   try {
     const reembolso = await Reembolso.findById(req.params.id)
       .populate('centroCusto', 'nome');
-    if (!reembolso) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!reembolso) return naoEncontrado(res);
 
     const [itens, pagamentos] = await Promise.all([
       ItemReembolso.find({ reembolso: reembolso._id }).populate('centroCusto', 'nome').populate('despesaVinculada', '_id descricao valor status'),

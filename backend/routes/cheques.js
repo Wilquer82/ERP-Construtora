@@ -4,6 +4,7 @@ import Cheque from '../models/Cheque.js';
 import Lancamento from '../models/Lancamento.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -17,7 +18,7 @@ router.get('/cheques', async (req, res, next) => {
       const inicio = req.query.inicio ? new Date(req.query.inicio) : null;
       const fim = req.query.fim ? new Date(req.query.fim) : null;
       if ((inicio && Number.isNaN(inicio.getTime())) || (fim && Number.isNaN(fim.getTime()))) {
-        return res.status(400).json({ error: 'Periodo invalido' });
+        return requisicaoInvalida(res, 'Periodo invalido');
       }
       if (inicio) inicio.setUTCHours(0, 0, 0, 0);
       if (fim) fim.setUTCHours(23, 59, 59, 999);
@@ -41,7 +42,7 @@ router.get('/cheques/:id', async (req, res, next) => {
       .populate('centroCusto', 'nome codigo')
       .populate('contaBancaria', 'nome banco numeroConta')
       .populate('lancamentoVinculado', '_id descricao valor status');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -66,7 +67,7 @@ router.put('/cheques/:id', adminOnly, async (req, res, next) => {
       'arquivoFolha', 'contaBancaria'
     ]);
     const doc = await Cheque.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -74,7 +75,7 @@ router.put('/cheques/:id', adminOnly, async (req, res, next) => {
 router.delete('/cheques/:id', adminOnly, async (req, res, next) => {
   try {
     const doc = await Cheque.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

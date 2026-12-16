@@ -1,4 +1,4 @@
-export class WhatsAppProvider {
+class WhatsAppProvider {
   constructor(config) {
     this.config = config;
   }
@@ -24,7 +24,7 @@ export class WhatsAppProvider {
   }
 }
 
-export class EvolutionAPIProvider extends WhatsAppProvider {
+class EvolutionAPIProvider extends WhatsAppProvider {
   constructor(config) {
     super(config);
     this.baseUrl = config.baseUrl;
@@ -147,7 +147,7 @@ export class EvolutionAPIProvider extends WhatsAppProvider {
   }
 }
 
-export class ZAPIProvider extends WhatsAppProvider {
+class ZAPIProvider extends WhatsAppProvider {
   constructor(config) {
     super(config);
     this.baseUrl = config.baseUrl;

@@ -6,6 +6,7 @@ import MovimentoEmpreiteiro from '../models/MovimentoEmpreiteiro.js';
 import Lancamento from '../models/Lancamento.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -13,7 +14,7 @@ router.use(protect);
 // EMPREITEIROS
 router.get('/empreiteiros', async (req, res, next) => {
   try {
-    const docs = await Empreiteiro.find().sort({ nome: 1 });
+    const docs = await Empreiteiro.find().sort({ nome: 1 }).limit(1000);
     res.json(docs);
   } catch (err) { next(err); }
 });
@@ -21,7 +22,7 @@ router.get('/empreiteiros', async (req, res, next) => {
 router.get('/empreiteiros/:id', async (req, res, next) => {
   try {
     const doc = await Empreiteiro.findById(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -38,7 +39,7 @@ router.put('/empreiteiros/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['nome', 'cpfCnpj', 'telefone', 'email', 'endereco', 'observacoes', 'ativo']);
     const doc = await Empreiteiro.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -46,7 +47,7 @@ router.put('/empreiteiros/:id', adminOnly, async (req, res, next) => {
 router.delete('/empreiteiros/:id', adminOnly, async (req, res, next) => {
   try {
     const doc = await Empreiteiro.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
@@ -67,7 +68,8 @@ router.get('/contratos-empreiteiro', async (req, res, next) => {
     const docs = await ContratoEmpreiteiro.find()
       .populate('empreiteiro', 'nome')
       .populate('obra', 'nome codigo')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(1000);
     res.json(docs);
   } catch (err) { next(err); }
 });
@@ -77,7 +79,7 @@ router.get('/contratos-empreiteiro/:id', async (req, res, next) => {
     const doc = await ContratoEmpreiteiro.findById(req.params.id)
       .populate('empreiteiro', 'nome cpfCnpj')
       .populate('obra', 'nome codigo');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -96,7 +98,7 @@ router.put('/contratos-empreiteiro/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['empreiteiro', 'obra', 'numero', 'objeto', 'valorTotal', 'dataInicio', 'dataFim', 'dataAssinatura', 'status', 'observacoes']);
     const doc = await ContratoEmpreiteiro.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     await doc.populate('empreiteiro', 'nome');
     await doc.populate('obra', 'nome codigo');
     res.json(doc);
@@ -106,7 +108,7 @@ router.put('/contratos-empreiteiro/:id', adminOnly, async (req, res, next) => {
 router.delete('/contratos-empreiteiro/:id', adminOnly, async (req, res, next) => {
   try {
     const contrato = await ContratoEmpreiteiro.findById(req.params.id);
-    if (!contrato) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!contrato) return naoEncontrado(res);
     const temMovimentos = await MovimentoEmpreiteiro.exists({ contratoEmpreiteiro: contrato._id });
     if (temMovimentos) return res.status(409).json({ error: 'Contrato possui movimentos, nao pode ser excluido' });
     await contrato.deleteOne();
@@ -131,7 +133,7 @@ router.post('/contratos-empreiteiro/:contratoId/movimentos', adminOnly, async (r
   try {
     const { contratoId } = req.params;
     const contrato = await ContratoEmpreiteiro.findById(contratoId);
-    if (!contrato) return res.status(404).json({ error: 'Contrato nao encontrado' });
+    if (!contrato) return naoEncontrado(res, 'Contrato nao encontrado');
 
     const payload = pick(req.body, ['tipo', 'valor', 'dataPagamento', 'observacao', 'empresaPagadora', 'contaBancaria', 'comprovante']);
 
@@ -161,7 +163,7 @@ router.put('/movimentos-empreiteiro/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['tipo', 'valor', 'dataPagamento', 'observacao', 'contaBancaria', 'comprovante']);
     const doc = await MovimentoEmpreiteiro.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     await doc.populate('contaBancaria', 'nome banco numeroConta');
     res.json(doc);
   } catch (err) { next(err); }
@@ -170,7 +172,7 @@ router.put('/movimentos-empreiteiro/:id', adminOnly, async (req, res, next) => {
 router.delete('/movimentos-empreiteiro/:id', adminOnly, async (req, res, next) => {
   try {
     const doc = await MovimentoEmpreiteiro.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
@@ -180,7 +182,7 @@ router.get('/contratos-empreiteiro/:id/resumo', async (req, res, next) => {
   try {
     const { id } = req.params;
     const contrato = await ContratoEmpreiteiro.findById(id);
-    if (!contrato) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!contrato) return naoEncontrado(res);
 
     const [movimentos] = await Promise.all([
       MovimentoEmpreiteiro.aggregate([

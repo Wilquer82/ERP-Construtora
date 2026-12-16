@@ -5,6 +5,7 @@ import Lancamento from '../models/Lancamento.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
 import { gerarParcelasContrato } from '../services/contractInstallments.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -14,7 +15,8 @@ router.get('/', async (req, res, next) => {
     const docs = await Contrato.find()
       .populate('obra', 'nome')
       .populate('cliente', 'nome')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(1000);
     res.json(docs);
   } catch (err) { next(err); }
 });
@@ -22,7 +24,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const doc = await Contrato.findById(req.params.id).populate('obra cliente');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -32,7 +34,7 @@ router.post('/', async (req, res, next) => {
   try {
     const payload = pick(req.body, ['numero', 'obra', 'cliente', 'valorTotal', 'numeroParcelas', 'dataPrimeiroVencimento', 'objeto', 'dataAssinatura', 'dataInicio', 'dataFim', 'status', 'observacoes', 'orcamento']);
     if (!Number.isInteger(Number(payload.numeroParcelas) || 1) || Number(payload.numeroParcelas || 1) < 1) {
-      return res.status(400).json({ error: 'Informe um numero inteiro e positivo de parcelas' });
+      return requisicaoInvalida(res, 'Informe um numero inteiro e positivo de parcelas');
     }
     let contrato;
     await session.withTransaction(async () => {
@@ -53,10 +55,10 @@ router.put('/:id', async (req, res, next) => {
   try {
     const payload = pick(req.body, ['numero', 'obra', 'cliente', 'valorTotal', 'numeroParcelas', 'dataPrimeiroVencimento', 'objeto', 'dataAssinatura', 'dataInicio', 'dataFim', 'status', 'observacoes', 'orcamento']);
     if (Object.hasOwn(payload, 'numeroParcelas') && (!Number.isInteger(Number(payload.numeroParcelas)) || Number(payload.numeroParcelas) < 1)) {
-      return res.status(400).json({ error: 'Informe um numero inteiro e positivo de parcelas' });
+      return requisicaoInvalida(res, 'Informe um numero inteiro e positivo de parcelas');
     }
     const atual = await Contrato.findById(req.params.id);
-    if (!atual) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!atual) return naoEncontrado(res);
     const parcelasExistentes = await Lancamento.exists({ contrato: req.params.id });
     const dataAtual = atual.dataPrimeiroVencimento ? new Date(atual.dataPrimeiroVencimento).getTime() : null;
     const dataNova = payload.dataPrimeiroVencimento ? new Date(payload.dataPrimeiroVencimento).getTime() : null;
@@ -76,7 +78,7 @@ router.put('/:id', async (req, res, next) => {
       ...(Object.hasOwn(payload, 'numeroParcelas') ? { numeroParcelas: Number(payload.numeroParcelas) || 1 } : {}),
       ...(Object.hasOwn(payload, 'valorTotal') ? { valorTotal: Number(payload.valorTotal) || 0 } : {})
     }, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -87,7 +89,7 @@ router.delete('/:id', adminOnly, async (req, res, next) => {
       return res.status(409).json({ error: 'Contrato com parcelas financeiras vinculadas nao pode ser excluido' });
     }
     const doc = await Contrato.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

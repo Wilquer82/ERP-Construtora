@@ -3,13 +3,14 @@ import ContaBancaria from '../models/ContaBancaria.js';
 import MovimentoBancario from '../models/MovimentoBancario.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
 
 router.get('/', async (req, res, next) => {
   try {
-    const contas = await ContaBancaria.find().sort({ nome: 1 });
+    const contas = await ContaBancaria.find().sort({ nome: 1 }).limit(1000);
     const totais = await MovimentoBancario.aggregate([
       { $group: { _id: '$tipo', total: { $sum: '$valor' } } }
     ]);
@@ -28,7 +29,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id/movimentos', async (req, res, next) => {
   try {
     const conta = await ContaBancaria.findById(req.params.id);
-    if (!conta) return res.status(404).json({ error: 'Conta bancaria nao encontrada' });
+    if (!conta) return naoEncontrado(res, 'Conta bancaria nao encontrada');
     const movimentos = await MovimentoBancario.find({ contaBancaria: conta._id })
       .populate('lancamento', 'tipo descricao')
       .sort({ data: -1, createdAt: -1 });
@@ -40,7 +41,7 @@ router.post('/', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['nome', 'banco', 'agencia', 'numeroConta', 'tipo', 'saldoInicial']);
     if (!payload.nome || !payload.banco || !payload.numeroConta || !Number.isFinite(Number(payload.saldoInicial || 0))) {
-      return res.status(400).json({ error: 'Informe nome, banco, conta e saldo inicial valido' });
+      return requisicaoInvalida(res, 'Informe nome, banco, conta e saldo inicial valido');
     }
     const saldoInicial = Number(payload.saldoInicial || 0);
     const conta = await ContaBancaria.create({
@@ -56,7 +57,7 @@ router.put('/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['nome', 'banco', 'agencia', 'numeroConta', 'tipo', 'ativa']);
     const conta = await ContaBancaria.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!conta) return res.status(404).json({ error: 'Conta bancaria nao encontrada' });
+    if (!conta) return naoEncontrado(res, 'Conta bancaria nao encontrada');
     res.json(conta);
   } catch (err) { next(err); }
 });

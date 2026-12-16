@@ -10,13 +10,13 @@ async function criarAssistente() {
   if (process.env.OPENAI_API_KEY) {
     const { default: OpenAIAssistente } = await import('./OpenAIAssistente.js');
     assistente = new OpenAIAssistente();
-    console.log('[Assistente] Provável: OpenAI (gpt-4o-mini)');
+    console.info('[Assistente] Provável: OpenAI (gpt-4o-mini)');
   } else if (process.env.GEMINI_API_KEY) {
     const { default: GeminiAssistente } = await import('./GeminiAssistente.js');
     assistente = new GeminiAssistente();
-    console.log('[Assistente] Provável: Gemini (gemini-1.5-flash)');
+    console.info('[Assistente] Provável: Gemini (gemini-1.5-flash)');
   } else {
-    console.log('[Assistente] Modo: Mock (🔬 MODO DEMONSTRAÇÃO)');
+    console.info('[Assistente] Modo: Mock (🔬 MODO DEMONSTRAÇÃO)');
   }
   return assistente;
 }

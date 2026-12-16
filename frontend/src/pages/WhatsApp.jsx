@@ -2,6 +2,9 @@ import { useEffect, useState, useRef } from 'react';
 import api from '../api.js';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import HistoricoConsultas from './whatsapp/HistoricoConsultas.jsx';
+import ListaMensagensWhats from './whatsapp/ListaMensagensWhats.jsx';
+import FormularioEnvioWhats from './whatsapp/FormularioEnvioWhats.jsx';
 
 export default function WhatsApp() {
   const { user } = useAuth();
@@ -13,6 +16,7 @@ export default function WhatsApp() {
   const [status, setStatus] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [historico, setHistorico] = useState([]);
+  const [erroCarregamento, setErroCarregamento] = useState('');
   const [confirmando, setConfirmando] = useState(null);
   const messagesEndRef = useRef(null);
 
@@ -33,14 +37,18 @@ export default function WhatsApp() {
     try {
       const resp = await api.get('/whatsapp/status');
       setStatus(resp.data);
-    } catch { }
+    } catch {
+      setErroCarregamento('Não foi possível carregar o status do WhatsApp.');
+    }
   };
 
   const carregarHistorico = async () => {
     try {
       const resp = await api.get('/assistente/historico?limite=20');
       setHistorico(resp.data);
-    } catch { }
+    } catch {
+      setErroCarregamento('Não foi possível carregar o histórico de consultas.');
+    }
   };
 
   const enviarMensagem = async (e) => {
@@ -136,126 +144,16 @@ export default function WhatsApp() {
         </div>
       </div>
 
+      {erroCarregamento && <p className="assistente-descricao" role="alert">{erroCarregamento}</p>}
       {status && <p className="assistente-descricao">WhatsApp: {status.configured ? 'configurado' : 'não configurado'} · Provedor: {status.provider} · Instância: {status.instance || 'Não configurada'}</p>}
-      <details style={{marginBottom: 16}}>
-        <summary>Histórico de consultas ({historico.length})</summary>
-        {historico.length === 0 ? <p>Nenhuma consulta anterior.</p> : historico.map(item => (
-          <div className="card" key={item._id} style={{marginTop: 8}}>
-            <small>{new Date(item.createdAt).toLocaleString('pt-BR')}</small>
-            <p><strong>{item.pergunta}</strong></p>
-            <p style={{whiteSpace: 'pre-wrap'}}>{item.resposta}</p>
-          </div>
-        ))}
-      </details>
+
+      <HistoricoConsultas historico={historico} />
       <div style={{flex: 1, minHeight: 360, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
-        <div style={{flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px'}}>
-          {mensagens.length === 0 ? (
-            <div className="vazio" style={{flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center'}}>
-              <div>
-                <h3>Assistente financeiro</h3>
-                <p>Envie mensagens ou anexe comprovantes para:</p>
-                <ul style={{textAlign: 'left', maxWidth: '400px', margin: '16px auto'}}>
-                  <li>Consultar contas a pagar/receber</li>
-                  <li>Baixar títulos via comprovante</li>
-                  <li>Criar despesas a partir de comprovantes</li>
-                  <li>Registrar reembolsos (duplo lançamento)</li>
-                  <li>Consultar cheques, acordos, recebíveis de obra</li>
-                  <li>Ver resumo do dia</li>
-                </ul>
-                <p style={{color: 'var(--texto-secundario)', fontSize: '14px'}}>
-                  A IA prepara prévias e solicita sua confirmação antes de gravar qualquer dado financeiro.
-                </p>
-              </div>
-            </div>
-          ) : (
-            mensagens.map((msg, i) => (
-              <div key={i} style={{
-                display: 'flex',
-                justifyContent: msg.tipo === 'usuario' ? 'flex-end' : 'flex-start',
-                gap: 8
-              }}>
-                <div style={{
-                  maxWidth: '75%',
-                  padding: '12px 16px',
-                  borderRadius: '16px',
-                  background: msg.tipo === 'usuario' ? 'var(--primaria)' : msg.tipo === 'erro' ? 'var(--perigo-claro)' : msg.tipo === 'confirmacao' ? 'var(--aviso-claro)' : 'var(--fundo-card)',
-                  color: msg.tipo === 'usuario' ? 'white' : 'inherit',
-                  border: msg.tipo === 'confirmacao' ? '2px solid var(--aviso)' : 'none'
-                }}>
-                  <div style={{fontSize: '12px', opacity: 0.7, marginBottom: 4}}>
-                    {msg.tipo === 'usuario' ? 'Você' : msg.tipo === 'ia' ? '🤖 Assistente' : msg.tipo === 'confirmacao' ? '⚠️ Aguardando Confirmação' : 'Sistema'}
-                    {' '}• {new Date(msg.data).toLocaleTimeString('pt-BR')}
-                  </div>
-                  {msg.anexo && (msg.anexoTipo?.startsWith('image/')
-                    ? <img src={msg.anexo} alt="Anexo" style={{maxWidth: '200px', borderRadius: 8, marginBottom: 8}} />
-                    : <a href={msg.anexo} download={msg.anexoNome} style={{display: 'block', color: 'inherit', textDecoration: 'underline', marginBottom: 8}}>{msg.anexoNome || 'Baixar anexo'}</a>
-                  )}
-                  <div style={{whiteSpace: 'pre-wrap'}}>{msg.texto}</div>
-                  
-                  {msg.requerConfirmacao && msg.previas && (
-                    <div style={{marginTop: 12, padding: 12, background: 'rgba(255,255,255,0.1)', borderRadius: 8}}>
-                      <strong>Prévias para confirmação:</strong>
-                      <ul style={{margin: '8px 0', paddingLeft: 20}}>
-                        {msg.previas.map((p, idx) => (
-                          <li key={idx}><strong>{p.modelo}</strong> - {p.acao}: {JSON.stringify(p.dados).slice(0, 100)}...</li>
-                        ))}
-                      </ul>
-                      <button 
-                        className="btn btn-primario btn-mini" 
-                        style={{marginTop: 8}}
-                        disabled={Boolean(confirmando) || !msg.interacaoId || !msg.confirmacaoId}
-                        onClick={() => confirmarPrevias(msg.interacaoId, msg.confirmacaoId)}
-                      >
-                        {confirmando === msg.confirmacaoId ? 'Executando...' : 'Confirmar e Executar'}
-                      </button>
-                    </div>
-                  )}
+        <ListaMensagensWhats mensagens={mensagens} confirmando={confirmando} confirmarPrevias={confirmarPrevias} messagesEndRef={messagesEndRef} />
 
-                  {msg.detalhes && (
-                    <details style={{marginTop: 12}}>
-                      <summary>Detalhes da execução</summary>
-                      <pre style={{fontSize: '11px', maxHeight: '200px', overflow: 'auto', marginTop: 8}}>{JSON.stringify(msg.detalhes, null, 2)}</pre>
-                    </details>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-          <div ref={messagesEndRef} />
-        </div>
-
-        <form onSubmit={enviarMensagem} style={{padding: '16px', borderTop: '1px solid var(--borda)', background: 'var(--fundo-card)'}}>
-          <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
-            {anexoPreview && (
-              <div style={{position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, background: 'var(--fundo-input)', padding: '4px 8px', borderRadius: 8}}>
-                <span>Anexo: {anexo?.name || 'imagem'}</span>
-                <button type="button" onClick={removerAnexo} style={{background: 'none', border: 'none', cursor: 'pointer', color: 'var(--perigo)'}}>✕</button>
-              </div>
-            )}
-            <input
-              type="file"
-              id="anexo-input"
-              accept="image/*,application/pdf"
-              onChange={handleFileChange}
-              disabled={carregando}
-              style={{display: 'none'}}
-            />
-            <label htmlFor="anexo-input" className="btn btn-linha" style={{alignSelf: 'center'}}>
-              📎 Anexo
-            </label>
-            <input
-              type="text"
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              placeholder="Digite sua mensagem... (ex: 'O que tenho para pagar hoje?', 'Baixar comprovante', 'Reembolso João obra CAPS')"
-              style={{flex: 1, minWidth: '200px', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--borda)', background: 'var(--fundo-input)', color: 'var(--texto)'}}
-              disabled={carregando}
-            />
-            <button type="submit" className="btn btn-primario" disabled={carregando || Boolean(confirmando) || (!input.trim() && !anexo)}>
-              {carregando ? 'Processando...' : 'Enviar'}
-            </button>
-          </div>
-        </form>
+        <FormularioEnvioWhats enviarMensagem={enviarMensagem} anexoPreview={anexoPreview} anexo={anexo}
+          removerAnexo={removerAnexo} handleFileChange={handleFileChange} carregando={carregando}
+          input={input} setInput={setInput} confirmando={confirmando} />
       </div>
     </div>
   );

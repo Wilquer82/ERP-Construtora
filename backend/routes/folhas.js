@@ -4,6 +4,7 @@ import Colaborador from '../models/Colaborador.js';
 import Ponto from '../models/Ponto.js';
 import { protect } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -30,6 +31,19 @@ router.post('/gerar', async (req, res, next) => {
     const ano = req.body.ano || hoje.getFullYear();
 
     const colaboradores = await Colaborador.find({ status: 'ativo' });
+    const pontosDoMes = await Ponto.find({
+      colaborador: { $in: colaboradores.map((c) => c._id) },
+      data: {
+        $gte: new Date(Date.UTC(ano, mes - 1, 1)),
+        $lte: new Date(Date.UTC(ano, mes, 0, 23, 59, 59, 999))
+      }
+    }).select('colaborador data entrada saida');
+    const pontosPorColaborador = new Map();
+    for (const ponto of pontosDoMes) {
+      const chave = String(ponto.colaborador);
+      if (!pontosPorColaborador.has(chave)) pontosPorColaborador.set(chave, []);
+      pontosPorColaborador.get(chave).push(ponto);
+    }
     const folhasCriadas = [];
 
     for (const colaborador of colaboradores) {
@@ -37,13 +51,7 @@ router.post('/gerar', async (req, res, next) => {
         ? Number(colaborador.valorDiaria) || 0
         : Math.round((Number(colaborador.salarioMensal) || 0) / 22 * 100) / 100;
 
-      const pontos = await Ponto.find({
-        colaborador: colaborador._id,
-        data: {
-          $gte: new Date(Date.UTC(ano, mes - 1, 1)),
-          $lte: new Date(Date.UTC(ano, mes, 0, 23, 59, 59, 999))
-        }
-      }).select('data entrada saida');
+      const pontos = pontosPorColaborador.get(String(colaborador._id)) || [];
 
       const diasTrabalhados = pontos.filter((p) => p.entrada && p.saida).length;
       const totalBruto = Math.round(diasTrabalhados * valorDiaria * 100) / 100;
@@ -78,7 +86,7 @@ router.put('/:id', async (req, res, next) => {
   try {
     const payload = pick(req.body, ['diasTrabalhados', 'valorDiaria', 'totalBruto', 'adiantamentos', 'totalLiquido', 'status']);
     const doc = await Folha.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Folha nao encontrada' });
+    if (!doc) return naoEncontrado(res, 'Folha nao encontrada');
     res.json(doc);
   } catch (err) { next(err); }
 });

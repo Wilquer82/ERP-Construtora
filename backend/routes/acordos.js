@@ -6,6 +6,7 @@ import ParcelaAcordo from '../models/ParcelaAcordo.js';
 import Lancamento from '../models/Lancamento.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -29,7 +30,7 @@ router.get('/acordos/:id', async (req, res, next) => {
     const doc = await Acordo.findById(req.params.id)
       .populate('fornecedorVinculado', 'nome razaoSocial')
       .populate('centroCusto', 'nome codigo');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -46,7 +47,7 @@ router.put('/acordos/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['fornecedor', 'fornecedorVinculado', 'centroCusto', 'observacoes']);
     const doc = await Acordo.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -55,7 +56,7 @@ router.delete('/acordos/:id', adminOnly, async (req, res, next) => {
   const session = await mongoose.startSession();
   try {
     const acordo = await Acordo.findById(req.params.id).session(session);
-    if (!acordo) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!acordo) return naoEncontrado(res);
 
     const [temDebitos, temParcelas] = await Promise.all([
       DebitoOriginal.exists({ acordo: acordo._id }).session(session),
@@ -87,7 +88,7 @@ router.post('/acordos/:acordoId/debitos', adminOnly, async (req, res, next) => {
   try {
     const { acordoId } = req.params;
     const acordo = await Acordo.findById(acordoId).session(session);
-    if (!acordo) return res.status(404).json({ error: 'Acordo nao encontrado' });
+    if (!acordo) return naoEncontrado(res, 'Acordo nao encontrado');
 
     const payload = pick(req.body, ['valor', 'vencimento', 'centroCusto', 'situacao', 'numeroDocumento', 'documento']);
 
@@ -117,7 +118,7 @@ router.put('/debitos-originais/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['valor', 'vencimento', 'centroCusto', 'situacao', 'numeroDocumento', 'documento']);
     const doc = await DebitoOriginal.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -126,7 +127,7 @@ router.delete('/debitos-originais/:id', adminOnly, async (req, res, next) => {
   const session = await mongoose.startSession();
   try {
     const debito = await DebitoOriginal.findById(req.params.id).session(session);
-    if (!debito) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!debito) return naoEncontrado(res);
 
     const acordoId = debito.acordo;
     await debito.deleteOne({ session });
@@ -160,7 +161,7 @@ router.post('/acordos/:acordoId/parcelas', adminOnly, async (req, res, next) => 
   try {
     const { acordoId } = req.params;
     const acordo = await Acordo.findById(acordoId).session(session);
-    if (!acordo) return res.status(404).json({ error: 'Acordo nao encontrado' });
+    if (!acordo) return naoEncontrado(res, 'Acordo nao encontrado');
 
     const payload = pick(req.body, ['numeroDocumento', 'valor', 'dataVencimento', 'status']);
 
@@ -194,7 +195,7 @@ router.post('/acordos/:acordoId/gerar-parcelas', adminOnly, async (req, res, nex
     const { numeroParcelas, dataPrimeiroVencimento, valorParcela } = req.body;
     
     const acordo = await Acordo.findById(acordoId).session(session);
-    if (!acordo) return res.status(404).json({ error: 'Acordo nao encontrado' });
+    if (!acordo) return naoEncontrado(res, 'Acordo nao encontrado');
 
     const parcelasExistentes = await ParcelaAcordo.countDocuments({ acordo: acordoId }).session(session);
     if (parcelasExistentes > 0) {
@@ -242,7 +243,7 @@ router.put('/parcelas-acordo/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['numeroDocumento', 'valor', 'dataVencimento', 'status', 'dataPagamento', 'comprovante', 'contaBancaria']);
     const doc = await ParcelaAcordo.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -398,7 +399,7 @@ router.delete('/parcelas-acordo/:id', adminOnly, async (req, res, next) => {
   const session = await mongoose.startSession();
   try {
     const parcela = await ParcelaAcordo.findById(req.params.id).session(session);
-    if (!parcela) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!parcela) return naoEncontrado(res);
 
     const acordoId = parcela.acordo;
     await parcela.deleteOne({ session });
@@ -422,7 +423,7 @@ router.get('/acordos/:id/resumo', async (req, res, next) => {
     const acordo = await Acordo.findById(req.params.id)
       .populate('fornecedorVinculado', 'nome razaoSocial')
       .populate('centroCusto', 'nome codigo');
-    if (!acordo) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!acordo) return naoEncontrado(res);
 
     const [debitos, parcelas] = await Promise.all([
       DebitoOriginal.find({ acordo: acordo._id }).populate('centroCusto', 'nome codigo'),

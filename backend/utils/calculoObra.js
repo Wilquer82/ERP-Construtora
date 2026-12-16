@@ -116,3 +116,16 @@ export function recalcularObra(obraId) {
 }
 
 export { recalcularObraInternal };
+
+// Recalcula fora do caminho da resposta. A falha nao pode derrubar a
+// operacao ja gravada, mas fica registrada com a obra para investigacao;
+// o proximo lancamento/medicao da obra recalcula de novo.
+export function recalcularObraEmSegundoPlano(obraId) {
+  setImmediate(async () => {
+    try {
+      await recalcularObra(String(obraId))();
+    } catch (err) {
+      console.error(`[calculoObra] Falha ao recalcular obra ${obraId}:`, err.message);
+    }
+  });
+}

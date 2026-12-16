@@ -19,10 +19,15 @@ export class AssinaturaSimplesAdapter extends AssinaturaService {
 
     // 2. Carrega o PDF original e carimba
     const original = await this.storage.obter(arquivoOriginalId);
-    const pdfDoc = await PDFDocument.load(original.buffer).catch(() => null);
+    let pdfDoc;
+    try {
+      pdfDoc = await PDFDocument.load(original.buffer);
+    } catch {
+      throw new Error('pdf_invalido');
+    }
 
     let bufferAssinado;
-    if (pdfDoc) {
+    {
       const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
       const page = pdfDoc.addPage([595, 842]); // A4 final de assinatura
       const y = 700;
@@ -34,8 +39,6 @@ export class AssinaturaSimplesAdapter extends AssinaturaService {
       page.drawText(`Data/Hora: ${new Date().toISOString()}`, { x: 50, y: y - 114, size: 10, font: helvetica });
       page.drawText(`Hash SHA-256 original: ${original.hashSha256}`, { x: 50, y: y - 132, size: 8, font: helvetica });
       bufferAssinado = await pdfDoc.save();
-    } else {
-      bufferAssinado = original.buffer;
     }
 
     // 3. Guarda o PDF assinado no storage

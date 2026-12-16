@@ -6,6 +6,7 @@ import Fornecedor from '../models/Fornecedor.js';
 import Lancamento from '../models/Lancamento.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -24,7 +25,7 @@ const normalizeItens = (itens = []) => (itens || []).map((item) => {
 
 router.get('/', async (req, res, next) => {
   try {
-    const docs = await PedidoCompra.find().populate('fornecedor', 'nome razaoSocial').populate('obra', 'nome').sort({ dataPedido: -1 });
+    const docs = await PedidoCompra.find().populate('fornecedor', 'nome razaoSocial').populate('obra', 'nome').sort({ dataPedido: -1 }).limit(1000);
     res.json(docs);
   } catch (err) { next(err); }
 });
@@ -32,7 +33,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     const doc = await PedidoCompra.findById(req.params.id).populate('fornecedor', 'nome razaoSocial').populate('obra', 'nome');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -41,10 +42,10 @@ router.post('/', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['numero', 'fornecedor', 'obra', 'status', 'dataPedido', 'dataEntregaPrevista', 'observacoes', 'itens']);
     if (payload.status === 'recebido') {
-      return res.status(400).json({ error: 'Use a acao de recebimento para atualizar o estoque e gerar o titulo financeiro' });
+      return requisicaoInvalida(res, 'Use a acao de recebimento para atualizar o estoque e gerar o titulo financeiro');
     }
     const itens = normalizeItens(payload.itens);
-    if (!itens.length) return res.status(400).json({ error: 'Pedido deve conter ao menos um item' });
+    if (!itens.length) return requisicaoInvalida(res, 'Pedido deve conter ao menos um item');
     const doc = await PedidoCompra.create({ ...payload, itens });
     await doc.populate('fornecedor', 'nome razaoSocial');
     await doc.populate('obra', 'nome');
@@ -56,14 +57,14 @@ router.put('/:id', adminOnly, async (req, res, next) => {
   try {
     const payload = pick(req.body, ['numero', 'fornecedor', 'obra', 'status', 'dataPedido', 'dataEntregaPrevista', 'observacoes', 'itens']);
     if (payload.status === 'recebido') {
-      return res.status(400).json({ error: 'Use a acao de recebimento para atualizar o estoque e gerar o titulo financeiro' });
+      return requisicaoInvalida(res, 'Use a acao de recebimento para atualizar o estoque e gerar o titulo financeiro');
     }
     const atual = await PedidoCompra.findById(req.params.id);
-    if (!atual) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!atual) return naoEncontrado(res);
     if (atual.status === 'recebido') return res.status(409).json({ error: 'Pedido recebido nao pode ser alterado' });
     if (Array.isArray(payload.itens)) payload.itens = normalizeItens(payload.itens);
     const doc = await PedidoCompra.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     await doc.populate('fornecedor', 'nome razaoSocial');
     await doc.populate('obra', 'nome');
     doc.valorTotal = (doc.itens || []).reduce((acc, item) => acc + (Number(item.quantidade || 0) * Number(item.custoUnitario || 0)), 0);
@@ -77,7 +78,7 @@ router.post('/:id/receber', adminOnly, async (req, res, next) => {
   try {
     const vencimento = new Date(req.body.dataVencimento);
     if (!req.body.dataVencimento || Number.isNaN(vencimento.getTime())) {
-      return res.status(400).json({ error: 'Informe uma data de vencimento valida para a conta a pagar' });
+      return requisicaoInvalida(res, 'Informe uma data de vencimento valida para a conta a pagar');
     }
 
     let resposta;
@@ -177,7 +178,7 @@ router.delete('/:id', adminOnly, async (req, res, next) => {
     const pedido = await PedidoCompra.findById(req.params.id);
     if (pedido?.status === 'recebido') return res.status(409).json({ error: 'Pedido recebido nao pode ser excluido' });
     const doc = await PedidoCompra.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

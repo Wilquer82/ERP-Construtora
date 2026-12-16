@@ -57,6 +57,85 @@ function updateValues(update, path) {
   return candidates.flatMap((candidate) => valuesAtPath(candidate, path.split('.')));
 }
 
+// Contexto das operacoes escopadas: null quando nao ha contexto ou ha bypass
+// (sem escopo); sem empresaId e erro, nunca consulta aberta.
+function contextoEscopado() {
+  const context = currentTenant();
+  if (!context || context.bypass) return null;
+  if (!context.empresaId) {
+    throw new Error('Contexto de empresa ausente');
+  }
+  return context;
+}
+
+async function referenciaExiste(ref, id, empresaId, session) {
+  const referenceQuery = mongoose.model(ref).exists({ _id: id, empresa: empresaId });
+  if (session) referenceQuery.session(session);
+  return referenceQuery;
+}
+
+async function validarReferenciasDocumento(schema, doc, context) {
+  if (context.bypass) return;
+  for (const { path, ref } of referencedPaths(schema)) {
+    const values = valuesAtPath(doc, path.split('.'));
+    const ids = values
+      .filter((value) => value && value !== '')
+      .map((value) => String(value?._id || value));
+    for (const id of new Set(ids)) {
+      if (!mongoose.isValidObjectId(id)) {
+        doc.invalidate(path, 'Referencia invalida');
+        continue;
+      }
+      const exists = await referenciaExiste(ref, id, context.empresaId, doc.$session?.());
+      if (!exists) doc.invalidate(path, 'Referencia inexistente para esta empresa');
+    }
+  }
+}
+
+async function validarReferenciasUpdate(schema, query, update, context) {
+  for (const { path, ref } of referencedPaths(schema)) {
+    for (const value of updateValues(update, path)) {
+      const id = String(value?._id || value);
+      if (!mongoose.isValidObjectId(id)) {
+        const error = new Error('Referencia invalida');
+        error.status = 400;
+        throw error;
+      }
+      const exists = await referenciaExiste(ref, id, context.empresaId, query.getOptions().session);
+      if (!exists) {
+        const error = new Error('Referencia inexistente para esta empresa');
+        error.status = 400;
+        throw error;
+      }
+    }
+  }
+}
+
+function forcarEmpresaNoUpdate(query, operation, update, context) {
+  if (Array.isArray(update)) {
+    query.setUpdate([
+      ...update,
+      { $set: { empresa: context.empresaId, ...(context.userId ? { alteradoPor: context.userId } : {}) } }
+    ]);
+  } else if (operation === 'replaceOne' || operation === 'findOneAndReplace') {
+    query.setUpdate({
+      ...update,
+      empresa: context.empresaId,
+      ...(context.userId ? { alteradoPor: context.userId } : {})
+    });
+  } else {
+    const set = { ...(update.$set || {}), empresa: context.empresaId };
+    if (context.userId) set.alteradoPor = context.userId;
+    const setOnInsert = { ...(update.$setOnInsert || {}) };
+    if (context.userId) setOnInsert.criadoPor = context.userId;
+    query.setUpdate({
+      ...update,
+      $set: set,
+      ...(Object.keys(setOnInsert).length ? { $setOnInsert: setOnInsert } : {})
+    });
+  }
+}
+
 export default function tenantPlugin(schema) {
   schema.add({
     empresa: {
@@ -80,86 +159,26 @@ export default function tenantPlugin(schema) {
     if (!this.criadoPor && context.userId) this.criadoPor = context.userId;
     if (context.userId) this.alteradoPor = context.userId;
 
-    if (context.bypass) return;
-    for (const { path, ref } of referencedPaths(schema)) {
-      const values = valuesAtPath(this, path.split('.'));
-      const ids = values
-        .filter((value) => value && value !== '')
-        .map((value) => String(value?._id || value));
-      for (const id of new Set(ids)) {
-        if (!mongoose.isValidObjectId(id)) {
-          this.invalidate(path, 'Referencia invalida');
-          continue;
-        }
-        const referenceQuery = mongoose.model(ref).exists({ _id: id, empresa: context.empresaId });
-        const session = this.$session?.();
-        if (session) referenceQuery.session(session);
-        const exists = await referenceQuery;
-        if (!exists) this.invalidate(path, 'Referencia inexistente para esta empresa');
-      }
-    }
+    await validarReferenciasDocumento(schema, this, context);
   });
 
   for (const operation of scopedOperations) {
     schema.pre(operation, async function () {
-      const context = currentTenant();
-      if (!context || context.bypass) return;
-      if (!context.empresaId) {
-        throw new Error('Contexto de empresa ausente');
-      }
+      const context = contextoEscopado();
+      if (!context) return;
 
       this.where({ empresa: context.empresaId });
       if (['findOneAndUpdate', 'findOneAndReplace', 'updateMany', 'updateOne', 'replaceOne'].includes(operation)) {
         const update = this.getUpdate() || {};
-        for (const { path, ref } of referencedPaths(schema)) {
-          for (const value of updateValues(update, path)) {
-            const id = String(value?._id || value);
-            if (!mongoose.isValidObjectId(id)) {
-              const error = new Error('Referencia invalida');
-              error.status = 400;
-              throw error;
-            }
-            const referenceQuery = mongoose.model(ref).exists({ _id: id, empresa: context.empresaId });
-            const session = this.getOptions().session;
-            if (session) referenceQuery.session(session);
-            const exists = await referenceQuery;
-            if (!exists) {
-              const error = new Error('Referencia inexistente para esta empresa');
-              error.status = 400;
-              throw error;
-            }
-          }
-        }
-        if (Array.isArray(update)) {
-          this.setUpdate([
-            ...update,
-            { $set: { empresa: context.empresaId, ...(context.userId ? { alteradoPor: context.userId } : {}) } }
-          ]);
-        } else if (operation === 'replaceOne' || operation === 'findOneAndReplace') {
-          this.setUpdate({
-            ...update,
-            empresa: context.empresaId,
-            ...(context.userId ? { alteradoPor: context.userId } : {})
-          });
-        } else {
-          const set = { ...(update.$set || {}), empresa: context.empresaId };
-          if (context.userId) set.alteradoPor = context.userId;
-          const setOnInsert = { ...(update.$setOnInsert || {}) };
-          if (context.userId) setOnInsert.criadoPor = context.userId;
-          this.setUpdate({
-            ...update,
-            $set: set,
-            ...(Object.keys(setOnInsert).length ? { $setOnInsert: setOnInsert } : {})
-          });
-        }
+        await validarReferenciasUpdate(schema, this, update, context);
+        forcarEmpresaNoUpdate(this, operation, update, context);
       }
     });
   }
 
   schema.pre('aggregate', function () {
-    const context = currentTenant();
-    if (!context || context.bypass) return;
-    if (!context.empresaId) throw new Error('Contexto de empresa ausente');
+    const context = contextoEscopado();
+    if (!context) return;
     this.pipeline().unshift({ $match: { empresa: context.empresaId } });
   });
 }

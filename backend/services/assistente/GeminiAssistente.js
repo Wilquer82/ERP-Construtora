@@ -1,27 +1,23 @@
 import { LLMService, FERRAMENTAS_DISPONIVEIS } from './LLMService.js';
+import { SYSTEM_PROMPT_PROPRIETARIO, PARAMETROS_FERRAMENTAS, extrairAcaoSugerida, executarFerramenta } from './llmComum.js';
 
-const ESQUEMA_FERRAMENTAS = {
-  resumoDoDia: { description: 'Resumo completo do dia: contas, etapas, obras, certidões e documentos', parameters: { type: 'object', properties: {} } },
-  contasAPagarVencendo: { description: 'Contas a pagar vencendo em N dias (padrão 7)', parameters: { type: 'object', properties: { dias: { type: 'number', description: 'Dias para busca (padrão 7)' } } } },
-  contasAReceberAtrasadas: { description: 'Contas a receber atrasadas', parameters: { type: 'object', properties: {} } },
-  etapasVencendo: { description: 'Etapas vencendo em até N dias (padrão 15)', parameters: { type: 'object', properties: { dias: { type: 'number', description: 'Dias para busca (padrão 15)' } } } },
-  obrasAtrasadas: { description: 'Obras com andamento atrasado', parameters: { type: 'object', properties: {} } },
-  certidoesVencendo: { description: 'Certidões vencendo em até N dias (padrão 30)', parameters: { type: 'object', properties: { dias: { type: 'number', description: 'Dias para busca (padrão 30)' } } } },
-  documentosRHVencendo: { description: 'Documentos de RH vencendo (ASO, EPI, contrato)', parameters: { type: 'object', properties: {} } },
-  medicoesPendentes: { description: 'Medições/etapas pendentes', parameters: { type: 'object', properties: {} } }
+const DESCRICOES_FERRAMENTAS = {
+  resumoDoDia: 'Resumo completo do dia: contas, etapas, obras, certidões e documentos',
+  contasAPagarVencendo: 'Contas a pagar vencendo em N dias (padrão 7)',
+  contasAReceberAtrasadas: 'Contas a receber atrasadas',
+  etapasVencendo: 'Etapas vencendo em até N dias (padrão 15)',
+  obrasAtrasadas: 'Obras com andamento atrasado',
+  certidoesVencendo: 'Certidões vencendo em até N dias (padrão 30)',
+  documentosRHVencendo: 'Documentos de RH vencendo (ASO, EPI, contrato)',
+  medicoesPendentes: 'Medições/etapas pendentes'
 };
 
 function getTools() {
   return Object.entries(FERRAMENTAS_DISPONIVEIS).map(([nome, def]) => ({
     name: nome,
-    description: def.descricao || ESQUEMA_FERRAMENTAS[nome]?.description || nome,
-    parameters: ESQUEMA_FERRAMENTAS[nome]?.parameters || { type: 'object', properties: {} }
+    description: def.descricao || DESCRICOES_FERRAMENTAS[nome] || nome,
+    parameters: PARAMETROS_FERRAMENTAS[nome] || { type: 'object', properties: {} }
   }));
-}
-
-function extrairFontes(resultado) {
-  if (!resultado || !resultado.fontes) return [];
-  return resultado.fontes;
 }
 
 export default class GeminiAssistente extends LLMService {
@@ -41,16 +37,7 @@ export default class GeminiAssistente extends LLMService {
   }
 
   async conversar({ historico, mensagemAtual, ferramentasDisponiveis = FERRAMENTAS_DISPONIVEIS }) {
-    const systemPrompt = `Você é a assistente do PROPRIETÁRIO da Construtora. Foco: prefeituras, prazos, fluxo de caixa, não perder dinheiro.
-
-REGRAS:
-1. NUNCA invente valores. Use SEMPRE as ferramentas.
-2. CITE SEMPRE a fonte.
-3. No máximo 3 parágrafos.
-4. Prioridade: 🔴 CRÍTICO (pagar hoje) > 🟠 URGENTE (5 dias) > 🟡 ATENÇÃO (15 dias) > 🟢 ACOMPANHAR.
-5. Sempre indique a ação: "Pagar até dia X".
-6. NUNCA execute ações. Apenas avise.
-7. Sem dado → "Não encontrei essa informação cadastrada no sistema."`;
+    const systemPrompt = SYSTEM_PROMPT_PROPRIETARIO;
 
     const tools = getTools();
     const genAI = await this.getGenAI();
@@ -83,33 +70,17 @@ REGRAS:
             const nome = part.functionCall.name;
             const args = part.functionCall.args || {};
 
-            if (ferramentasDisponiveis[nome] && typeof ferramentasDisponiveis[nome].fn === 'function') {
-              try {
-                const resultado = await ferramentasDisponiveis[nome].fn(args);
-                ferramentasUsadas.push(nome);
-                fontesAcumuladas.push(...extrairFontes(resultado));
-
-                await chat.sendMessage([{
-                  functionResponse: {
-                    name: nome,
-                    response: { data: JSON.stringify(resultado || {}) }
-                  }
-                }]);
-              } catch (err) {
-                await chat.sendMessage([{
-                  functionResponse: {
-                    name: nome,
-                    response: { data: JSON.stringify({ error: `Falha ao chamar ${nome}: ${err.message}` }) }
-                  }
-                }]);
+            await executarFerramenta(ferramentasDisponiveis, nome, args, { ferramentasUsadas, fontesAcumuladas }, (conteudo) => chat.sendMessage([{
+              functionResponse: {
+                name: nome,
+                response: { data: conteudo }
               }
-            }
+            }]));
           }
         }
       } else {
         respostaFinal = mensagem.parts.map((p) => p.text || '').join('');
-        const acaoMatch = respostaFinal.match(/A[çc]ao:?\s*(.+?)(?:\n|$)/i);
-        acaoSugerida = acaoMatch ? acaoMatch[0].trim() : '';
+        acaoSugerida = extrairAcaoSugerida(respostaFinal);
         break;
       }
     }

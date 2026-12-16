@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api.js';
+import TabelaUsuarios from './usuarios/TabelaUsuarios.jsx';
+import ModalUsuario from './usuarios/ModalUsuario.jsx';
 
 const vazio = { nome: '', email: '', role: 'usuario', ativo: true, obras: [] };
 
@@ -89,97 +91,12 @@ export default function Usuarios() {
 
       {erro && <div className="erro">{erro}</div>}
       {mensagem && <div className="sucesso">{mensagem}</div>}
-      <div className="card">
-        {lista.length === 0 ? (
-          <div className="vazio">Nenhum usuário cadastrado.</div>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Nome</th>
-                <th>E-mail</th>
-                <th>Perfil</th>
-                <th>Status</th>
-                <th>Senha</th>
-                <th>Obras atribuídas</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((u) => (
-                <tr key={u._id}>
-                  <td>{u.nome}</td>
-                  <td>{u.email}</td>
-                  <td>{u.role === 'admin' ? 'Administrador' : 'Usuário'}</td>
-                  <td>{u.ativo ? 'Ativo' : 'Inativo'}</td>
-                  <td>{u.trocarSenha ? 'Troca obrigatória' : 'Atualizada'}</td>
-                  <td>
-                    {u.role === 'admin'
-                      ? '— Todas —'
-                      : (u.obras && u.obras.length > 0
-                        ? u.obras.map((o) => obras.find((ob) => String(ob._id) === String(o))?.nome || String(o)).join(', ')
-                        : <span style={{ color: '#b91c1c' }}>Nenhuma</span>)}
-                  </td>
-                  <td>
-                    <button className="btn btn-linha btn-mini" onClick={() => abrirEdicao(u)}>Editar</button>{' '}
-                    {u.trocarSenha && <button className="btn btn-linha btn-mini" onClick={() => reenviarConvite(u._id)}>Reenviar convite</button>}{' '}
-                    <button className="btn btn-perigo btn-mini" onClick={() => excluir(u._id)}>Excluir</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+
+      <TabelaUsuarios lista={lista} obras={obras} abrirEdicao={abrirEdicao} reenviarConvite={reenviarConvite} excluir={excluir} />
 
       {modal && (
-        <div className="modal-fundo" onClick={() => setModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{editando ? 'Editar usuário' : 'Novo usuário'}</h2>
-            {erro && <div className="erro">{erro}</div>}
-            <form onSubmit={salvar}>
-              <div className="form-grid">
-                <div className="campo"><label>Nome *</label><input required value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div>
-                <div className="campo"><label>E-mail *</label><input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-                {!editando && <p className="sub">Um convite para definir a senha será enviado ao email informado.</p>}
-                <div className="campo"><label>Perfil *</label>
-                  <select required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value, obras: e.target.value === 'admin' ? [] : form.obras })}>
-                    <option value="usuario">Usuário</option>
-                    <option value="admin">Administrador</option>
-                  </select>
-                </div>
-                <div className="campo"><label>Status *</label>
-                  <select required value={String(form.ativo)} onChange={(e) => setForm({ ...form, ativo: e.target.value === 'true' })}>
-                    <option value="true">Ativo</option>
-                    <option value="false">Inativo</option>
-                  </select>
-                </div>
-                {form.role === 'usuario' && (
-                  <div className="campo" style={{ gridColumn: '1 / -1' }}>
-                    <label>Obras atribuídas (se vazio, o usuário não vê nenhuma obra)</label>
-                    <select
-                      multiple
-                      value={form.obras}
-                      onChange={(e) => {
-                        const selecionadas = Array.from(e.target.selectedOptions).map((opt) => opt.value);
-                        setForm({ ...form, obras: selecionadas });
-                      }}
-                      style={{ minHeight: 120, width: '100%' }}
-                    >
-                      {obras.map((o) => (
-                        <option key={o._id} value={o._id}>{o.nome}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </div>
-              <div className="modal-acoes">
-                <button type="button" className="btn btn-linha" onClick={() => { setForm(vazio); setModal(false); }}>Cancelar</button>
-                <button type="submit" className="btn btn-primario">Salvar</button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ModalUsuario editando={editando} erro={erro} form={form} setForm={setForm} obras={obras}
+          onFechar={() => setModal(false)} onCancelar={() => { setForm(vazio); setModal(false); }} salvar={salvar} />
       )}
     </div>
   );

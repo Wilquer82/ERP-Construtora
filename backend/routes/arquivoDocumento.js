@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import ArquivoDocumento from '../models/ArquivoDocumento.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { pick } from '../utils/fields.js';
+import { naoEncontrado } from '../utils/respostas.js';
 
 const router = express.Router();
 router.use(protect);
@@ -26,7 +27,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const doc = await ArquivoDocumento.findById(req.params.id)
       .populate('enviadoPor', 'nome numero');
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -49,7 +50,7 @@ router.put('/:id', adminOnly, async (req, res, next) => {
       'entidadeTipo', 'entidadeId', 'processadoPorIA', 'dadosExtraidos'
     ]);
     const doc = await ArquivoDocumento.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json(doc);
   } catch (err) { next(err); }
 });
@@ -57,7 +58,7 @@ router.put('/:id', adminOnly, async (req, res, next) => {
 router.delete('/:id', adminOnly, async (req, res, next) => {
   try {
     const doc = await ArquivoDocumento.findByIdAndDelete(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Nao encontrado' });
+    if (!doc) return naoEncontrado(res);
     res.json({ ok: true });
   } catch (err) { next(err); }
 });

@@ -11,7 +11,7 @@ export default function Login() {
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
 
-  if (user || import.meta.env.VITE_DEMO_ACCESS !== 'false') return <Navigate to="/" replace />;
+  if (user || import.meta.env.VITE_DEMO_ACCESS === 'true') return <Navigate to="/" replace />;
 
   const entrar = async (e) => {
     e.preventDefault();

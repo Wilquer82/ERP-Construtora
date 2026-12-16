@@ -21,7 +21,7 @@ function SessionStatus() {
 
 beforeEach(() => {
   localStorage.clear();
-  vi.stubEnv('VITE_DEMO_ACCESS', '');
+  vi.stubEnv('VITE_DEMO_ACCESS', 'true');
   api.get.mockReset();
   api.post.mockReset();
 });
@@ -56,5 +56,14 @@ describe('Sessão automática de demonstração', () => {
     render(<AuthProvider><SessionStatus /></AuthProvider>);
 
     expect((await screen.findByRole('alert')).textContent).toContain('Acesso de demonstracao desativado');
+  });
+
+  it('sem VITE_DEMO_ACCESS nao entra sozinho: exige login', async () => {
+    vi.stubEnv('VITE_DEMO_ACCESS', '');
+
+    render(<AuthProvider><SessionStatus /></AuthProvider>);
+
+    expect(await screen.findByText('Sem sessão')).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
   });
 });

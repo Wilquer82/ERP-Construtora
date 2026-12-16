@@ -30,7 +30,7 @@ function RotaProtegida({ children }) {
   const { user, carregandoSessao, demoError, loginDemo } = useAuth();
   const location = useLocation();
   if (carregandoSessao) {
-    return <div className="vazio">{import.meta.env.VITE_DEMO_ACCESS !== 'false' ? 'Abrindo demonstracao...' : 'Validando sessao...'}</div>;
+    return <div className="vazio">{import.meta.env.VITE_DEMO_ACCESS === 'true' ? 'Abrindo demonstracao...' : 'Validando sessao...'}</div>;
   }
   if (!user && demoError) {
     return (

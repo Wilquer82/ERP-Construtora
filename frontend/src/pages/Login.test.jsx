@@ -40,13 +40,14 @@ function renderLogin() {
 }
 
 describe('Login de demonstração', () => {
-  it('oculta o login por padrão sem apagar o formulário', async () => {
+  it('mostra o login por padrão, sem entrar sozinho na demonstração', async () => {
     vi.stubEnv('VITE_DEMO_ACCESS', '');
 
     renderLogin();
 
-    expect(await screen.findByText('Dashboard de demonstração')).toBeTruthy();
-    expect(document.querySelector('input[type="email"]')).toBeNull();
+    expect(document.querySelector('input[type="email"]')).toBeTruthy();
+    expect(document.querySelector('input[type="password"]')).toBeTruthy();
+    expect(screen.queryByText('Dashboard de demonstração')).toBeNull();
   });
 
   it('redireciona diretamente ao app sem mostrar o formulário quando habilitado', async () => {

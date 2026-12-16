@@ -25,7 +25,7 @@ function salvarSessao(data) {
 }
 
 export function AuthProvider({ children }) {
-  const demoAccessEnabled = import.meta.env.VITE_DEMO_ACCESS !== 'false';
+  const demoAccessEnabled = import.meta.env.VITE_DEMO_ACCESS === 'true';
   const [user, setUser] = useState(lerUsuarioSalvo);
   const [demoError, setDemoError] = useState('');
   const [carregandoSessao, setCarregandoSessao] = useState(

@@ -45,6 +45,7 @@ import usuarioWhatsAppRoutes from './routes/usuarioWhatsApp.js';
 import interacaoIARoutes from './routes/interacaoIA.js';
 import arquivoDocumentoRoutes from './routes/arquivoDocumento.js';
 import whatsappRoutes from './routes/whatsapp.js';
+import integrationsRoutes from './routes/integrations.js';
 import mongoose from 'mongoose';
 
 dotenv.config();
@@ -140,6 +141,15 @@ app.use('/api/usuario-whatsapp', usuarioWhatsAppRoutes);
 app.use('/api/interacao-ia', interacaoIARoutes);
 app.use('/api/arquivos-documentos', arquivoDocumentoRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+// Integracao dedicada da Muse do cliente (chave propria, sem sessao de usuario)
+const integrationsLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Muitas requisicoes de integracao. Tente novamente mais tarde.' }
+});
+app.use('/api/integrations/mimo', integrationsLimiter, integrationsRoutes);
 
 // Servir frontend em producao
 if (process.env.NODE_ENV === 'production') {

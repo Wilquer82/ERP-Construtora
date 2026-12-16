@@ -19,7 +19,12 @@ const lancamentoSchema = new mongoose.Schema({
   movimentoBancario: { type: mongoose.Schema.Types.ObjectId, ref: 'MovimentoBancario' },
   numeroParcela: { type: Number, min: 1 },
   formaPagamento: String,
-  observacoes: String
+  observacoes: String,
+  // Despesa de veiculo/combustivel e integracao (Muse do cliente)
+  placa: String,
+  litros: { type: Number, default: 0 },
+  origem: String,
+  fotoHash: String
 }, { timestamps: true });
 
 lancamentoSchema.index(
@@ -29,6 +34,11 @@ lancamentoSchema.index(
 lancamentoSchema.index(
   { empresa: 1, contrato: 1, numeroParcela: 1 },
   { unique: true, partialFilterExpression: { contrato: { $type: 'objectId' }, numeroParcela: { $type: 'number' } } }
+);
+// Idempotencia da integracao: o mesmo documento (foto) nao entra duas vezes.
+lancamentoSchema.index(
+  { empresa: 1, fotoHash: 1 },
+  { unique: true, partialFilterExpression: { fotoHash: { $type: 'string' } } }
 );
 lancamentoSchema.plugin(tenantPlugin);
 

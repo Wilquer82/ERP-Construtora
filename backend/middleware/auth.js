@@ -21,7 +21,7 @@ export async function protect(req, res, next) {
   }
 
    const user = await User.findById(decoded.id).select('_id nome email role ativo superAdmin trocarSenha tokenVersion empresa obras');
-   if (!user || !user.ativo || user.tokenVersion !== (decoded.tokenVersion || 0)) {
+   if (!user || !user.ativo || (user.tokenVersion || 0) !== (decoded.tokenVersion || 0)) {
      return res.status(401).json({ error: 'Token invalido ou usuario inativo' });
    }
    const superAdminEmail = (process.env.SUPER_ADMIN_EMAIL || process.env.ADMIN_EMAIL || '').trim().toLowerCase();

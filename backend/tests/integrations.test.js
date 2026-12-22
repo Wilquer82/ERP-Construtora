@@ -47,6 +47,7 @@ describe('autenticarIntegracao', () => {
   beforeEach(() => {
     delete process.env.MIMO_API_KEY;
     delete process.env.MIMO_EMPRESA_ID;
+    delete process.env.MIMO_EMPRESA_IDS;
   });
 
   afterEach(() => {
@@ -190,5 +191,51 @@ describe('pacote integracao 22/12', () => {
     const doc = new Lancamento({ empresa: '859ee76b83f0dde3c40e7c75', tipo: 'pagar', descricao: 'x', valor: 1, dataVencimento: new Date(), status: 'aprovado', origemId: 'linha-1', aprovacao: { aprovadoEm: new Date() } });
     await doc.validate();
     assert.equal(doc.origemId, 'linha-1');
+  });
+});
+
+import { empresasDaChave, casarEmpresa, normalizarStatusOrigem } from '../routes/integrations.js';
+import { statusFinalAprovacao } from '../routes/financeiro.js';
+
+describe('multi-empresa integracao 22/12', () => {
+  const empresas = [
+    { _id: 'aaaaaaaaaaaaaaaaaaaaaaaa', nome: 'Hype Construtora Ltda', slug: 'hype-construtora' },
+    { _id: 'bbbbbbbbbbbbbbbbbbbbbbbb', nome: 'GFA Construtora Ltda', slug: 'gfa-construtora' },
+    { _id: 'cccccccccccccccccccccccc', nome: 'Hype Distribuidora Ltda', slug: 'hype-distribuidora' }
+  ];
+  it('MIMO_EMPRESA_IDS lista + compat MIMO_EMPRESA_ID, sem duplicar', () => {
+    assert.deepEqual(empresasDaChave({ MIMO_EMPRESA_IDS: 'a, b ,c', MIMO_EMPRESA_ID: 'a' }), ['a', 'b', 'c']);
+    assert.deepEqual(empresasDaChave({ MIMO_EMPRESA_ID: 'a' }), ['a']);
+    assert.deepEqual(empresasDaChave({}), []);
+  });
+  it('casa empresa por id, slug, nome e rotulo da planilha', () => {
+    assert.equal(casarEmpresa(empresas, 'bbbbbbbbbbbbbbbbbbbbbbbb').empresa.slug, 'gfa-construtora');
+    assert.equal(casarEmpresa(empresas, 'hype-distribuidora').empresa.slug, 'hype-distribuidora');
+    assert.equal(casarEmpresa(empresas, '2- GFA Construtora Ltda').empresa.slug, 'gfa-construtora');
+    assert.equal(casarEmpresa(empresas, 'Hype Construtora').empresa.slug, 'hype-construtora');
+  });
+  it('empresa fora da lista nao casa', () => {
+    assert.deepEqual(casarEmpresa(empresas, 'Outra Empresa Ltda'), {});
+    assert.deepEqual(casarEmpresa(empresas, ''), {});
+  });
+  it('statusOrigem canonico dos 4 status; invalido = null', () => {
+    assert.equal(normalizarStatusOrigem('Pago'), 'Pago');
+    assert.equal(normalizarStatusOrigem('em atraso'), 'Em atraso');
+    assert.equal(normalizarStatusOrigem('A VENCER'), 'A vencer');
+    assert.equal(normalizarStatusOrigem('Devolucao'), 'Devolução');
+    assert.equal(normalizarStatusOrigem(''), undefined);
+    assert.equal(normalizarStatusOrigem('Cancelado'), null);
+  });
+  it('apos aprovacao: Pago vira pago, Em atraso vira atrasado, demais aprovado', () => {
+    assert.equal(statusFinalAprovacao({ statusOrigem: 'Pago' }), 'pago');
+    assert.equal(statusFinalAprovacao({ statusOrigem: 'Em atraso' }), 'atrasado');
+    assert.equal(statusFinalAprovacao({ statusOrigem: 'A vencer' }), 'aprovado');
+    assert.equal(statusFinalAprovacao({ statusOrigem: 'Devolução' }), 'aprovado');
+    assert.equal(statusFinalAprovacao({}), 'aprovado');
+  });
+  it('consulta/resposta aceitam lista de empresas da chave', () => {
+    assert.equal(decidirConsultaLancamento({ empresa: 'e2' }, ['e1', 'e2']), 200);
+    assert.equal(decidirConsultaLancamento({ empresa: 'e3' }, ['e1', 'e2']), 404);
+    assert.equal(decidirRespostaMensagem({ empresa: 'e2', status: 'pendente' }, ['e1', 'e2']), 200);
   });
 });

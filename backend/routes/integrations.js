@@ -1,6 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import Obra from '../models/Obra.js';
+import Empresa from '../models/Empresa.js';
 import Lancamento from '../models/Lancamento.js';
 import MensagemAssistente from '../models/MensagemAssistente.js';
 import mongoose from 'mongoose';
@@ -12,9 +13,10 @@ import { sanitizarNomeArquivo } from '../utils/seguranca.js';
 
 // Endpoint dedicado de integracao da Muse do cliente.
 // Autenticacao por chave propria (header X-Api-Key), nunca por sessao de usuario.
-// A empresa (tenant) vem da configuracao do servidor (MIMO_EMPRESA_ID),
-// nunca do payload: quem chama nao escolhe em qual empresa o dado entra.
-// Sem MIMO_API_KEY/MIMO_EMPRESA_ID configurados, responde 503 (fail closed).
+// A chave cobre uma LISTA de empresas do mesmo dono (MIMO_EMPRESA_IDS,
+// compat: MIMO_EMPRESA_ID). O payload indica a empresa, validada contra a
+// lista da chave: empresa fora da lista nunca entra.
+// Sem MIMO_API_KEY e sem nenhuma empresa configurada, 503 (fail closed).
 // Todo lancamento criado entra como 'pendente', aguardando confirmacao humana.
 
 export function normalizarTexto(valor) {
@@ -58,17 +60,65 @@ function chaveConfere(recebida, esperada) {
   return crypto.timingSafeEqual(a, b);
 }
 
+// Empresas cobertas pela chave: MIMO_EMPRESA_IDS (lista separada por virgula)
+// + MIMO_EMPRESA_ID (compatibilidade), sem duplicar.
+export function empresasDaChave(env = process.env) {
+  const ids = [...String(env.MIMO_EMPRESA_IDS || '').split(','), env.MIMO_EMPRESA_ID]
+    .map((id) => String(id || '').trim())
+    .filter(Boolean);
+  return [...new Set(ids)];
+}
+
 export function autenticarIntegracao(req, res, next) {
   const apiKey = process.env.MIMO_API_KEY;
-  const empresaId = process.env.MIMO_EMPRESA_ID;
-  if (!apiKey || !empresaId) {
+  const empresaIds = empresasDaChave();
+  if (!apiKey || empresaIds.length === 0) {
     return res.status(503).json({ error: 'integracao_nao_configurada' });
   }
   if (!chaveConfere(req.get('x-api-key'), apiKey)) {
     return res.status(401).json({ error: 'chave_invalida' });
   }
-  req.integracaoEmpresaId = empresaId;
+  req.integracaoEmpresaIds = empresaIds;
+  req.integracaoEmpresaId = empresaIds[0];
   return next();
+}
+
+// Casa a empresa informada (id, slug ou nome/rotulo da planilha) SOMENTE
+// entre as empresas da chave. Rotulo "2- GFA Construtora Ltda" e nome sem
+// sufixo societario ("Hype Construtora") casam. Retorna {empresa}|{candidatas}|{}.
+export function casarEmpresa(empresas, informado) {
+  const bruto = String(informado || '').trim();
+  if (!bruto) return {};
+  const porId = empresas.filter((e) => String(e._id) === bruto);
+  if (porId.length === 1) return { empresa: porId[0] };
+  const alvo = normalizarTexto(bruto).replace(/^\d+\s+/, '');
+  const semSufixo = (nome) => normalizarTexto(nome).replace(/\s+(ltda|me|epp|sa|s a)$/, '');
+  const porNome = empresas.filter((e) =>
+    normalizarTexto(e.slug) === normalizarTexto(bruto)
+    || normalizarTexto(e.nome) === alvo
+    || semSufixo(e.nome) === alvo);
+  if (porNome.length === 1) return { empresa: porNome[0] };
+  if (porNome.length > 1) return { candidatas: porNome };
+  return {};
+}
+
+// Status da planilha (Gestao Sistemico): todos entram, guardados em
+// statusOrigem; o item nasce pendente e o desfecho vem na aprovacao.
+const STATUS_ORIGEM = new Map([
+  ['pago', 'Pago'],
+  ['em atraso', 'Em atraso'],
+  ['a vencer', 'A vencer'],
+  ['devolucao', 'Devolução']
+]);
+export function normalizarStatusOrigem(valor) {
+  const texto = normalizarTexto(valor);
+  if (!texto) return undefined;
+  return STATUS_ORIGEM.get(texto) ?? null;
+}
+
+function empresaNaLista(empresaId, empresaIds) {
+  const lista = Array.isArray(empresaIds) ? empresaIds : [empresaIds];
+  return lista.map(String).includes(String(empresaId));
 }
 
 // Chave da linha na fonte: trim, max 200; vazio = ausente; longo = invalido (null).
@@ -95,8 +145,8 @@ export function tipoComprovantePermitido(nomeArquivo, mimeType) {
   return !!mimes && mimes.includes(String(mimeType || '').toLowerCase());
 }
 
-export function decidirConsultaLancamento(lancamento, empresaId) {
-  if (!lancamento || String(lancamento.empresa) !== String(empresaId)) return 404;
+export function decidirConsultaLancamento(lancamento, empresaIds) {
+  if (!lancamento || !empresaNaLista(lancamento.empresa, empresaIds)) return 404;
   return 200;
 }
 
@@ -116,8 +166,8 @@ export function validarRespostaMuse(resposta) {
 }
 
 // Decide o desfecho de responder uma mensagem: so pendente da empresa da chave.
-export function decidirRespostaMensagem(mensagem, empresaId) {
-  if (!mensagem || String(mensagem.empresa) !== String(empresaId)) return 404;
+export function decidirRespostaMensagem(mensagem, empresaIds) {
+  if (!mensagem || !empresaNaLista(mensagem.empresa, empresaIds)) return 404;
   if (mensagem.status !== 'pendente') return 409;
   return 200;
 }
@@ -127,22 +177,23 @@ export function decidirRespostaMensagem(mensagem, empresaId) {
 router.get('/mensagens', async (req, res, next) => {
   try {
     const mensagens = await runWithTenant(
-      { empresaId: req.integracaoEmpresaId },
+      { bypass: true },
       () => MensagemAssistente.find({
-        empresa: req.integracaoEmpresaId,
+        empresa: { $in: req.integracaoEmpresaIds },
         status: 'pendente',
         origem: 'muse'
       })
         .sort({ createdAt: 1 })
         .limit(50)
         .populate('usuario', 'nome')
-        .select('pergunta usuario createdAt')
+        .select('pergunta usuario empresa createdAt')
         .lean()
     );
     return res.json(mensagens.map((m) => ({
       id: m._id,
       pergunta: m.pergunta,
       usuario: m.usuario?.nome || '',
+      empresaId: m.empresa,
       createdAt: m.createdAt
     })));
   } catch (err) {
@@ -161,17 +212,17 @@ router.post('/mensagens/:id/resposta', async (req, res, next) => {
     }
 
     const resultado = await runWithTenant(
-      { empresaId: req.integracaoEmpresaId },
+      { bypass: true },
       async () => {
         const mensagem = await MensagemAssistente.findById(req.params.id)
           .select('empresa status')
           .lean();
-        const decisao = decidirRespostaMensagem(mensagem, req.integracaoEmpresaId);
+        const decisao = decidirRespostaMensagem(mensagem, req.integracaoEmpresaIds);
         if (decisao !== 200) return decisao;
         // Update condicional ao status pendente: duas respostas simultaneas,
         // so a primeira grava; a segunda cai no 409.
         const atualizada = await MensagemAssistente.findOneAndUpdate(
-          { _id: req.params.id, empresa: req.integracaoEmpresaId, status: 'pendente' },
+          { _id: req.params.id, empresa: mensagem.empresa, status: 'pendente' },
           {
             $set: {
               resposta: req.body.resposta.trim(),
@@ -194,52 +245,101 @@ router.post('/mensagens/:id/resposta', async (req, res, next) => {
 });
 
 // POST /api/integrations/mimo/despesa
-// Body: { obra, descricao, categoria, valor, dataVencimento, fornecedor,
-//         placa, litros, observacao, fotoHash }
-// fotoHash (SHA-256 da foto do documento) torna o envio idempotente:
-// reenviar o mesmo documento devolve o lancamento ja criado.
+// Body: { empresa, obra, descricao, categoria, valor, dataVencimento,
+//         fornecedor, placa, litros, observacao, fotoHash, origemId, statusOrigem }
+// empresa: id, slug ou nome/rotulo da planilha, validada contra a lista da
+// chave (obrigatoria quando a chave cobre mais de uma empresa).
+// statusOrigem: Pago | Em atraso | A vencer | Devolucao (todos entram);
+// o item nasce pendente e o status final vem na aprovacao humana.
+// fotoHash/origemId tornam o envio idempotente POR EMPRESA.
 router.post('/despesa', async (req, res, next) => {
+  let empresaEscolhida = null;
   try {
-    await runWithTenant({ empresaId: req.integracaoEmpresaId }, async () => {
-      const {
-        obra: obraInformada,
-        descricao,
-        categoria,
-        valor,
-        dataVencimento,
-        fornecedor,
-        placa,
-        litros,
-        observacao,
-        fotoHash,
-        origemId: origemIdBruto
-      } = req.body || {};
+    const {
+      empresa: empresaInformada,
+      obra: obraInformada,
+      descricao,
+      categoria,
+      valor,
+      dataVencimento,
+      fornecedor,
+      placa,
+      litros,
+      observacao,
+      fotoHash,
+      origemId: origemIdBruto,
+      statusOrigem: statusOrigemBruto
+    } = req.body || {};
 
-      if (!obraInformada) return requisicaoInvalida(res, 'obra e obrigatoria (codigo ou nome)');
-      if (!valor || Number(valor) <= 0) return requisicaoInvalida(res, 'valor invalido');
-      const descricaoFinal = String(descricao || '').trim()
-        || [categoria, fornecedor].filter(Boolean).join(' - ').trim();
-      if (!descricaoFinal) return requisicaoInvalida(res, 'descricao ou categoria e obrigatoria');
+    if (!obraInformada) return requisicaoInvalida(res, 'obra e obrigatoria (codigo ou nome)');
+    if (!valor || Number(valor) <= 0) return requisicaoInvalida(res, 'valor invalido');
+    const descricaoFinal = String(descricao || '').trim()
+      || [categoria, fornecedor].filter(Boolean).join(' - ').trim();
+    if (!descricaoFinal) return requisicaoInvalida(res, 'descricao ou categoria e obrigatoria');
+    const origemId = normalizarOrigemId(origemIdBruto);
+    if (origemId === null) return requisicaoInvalida(res, 'origemId muito longo (max 200 caracteres)');
+    const statusOrigem = normalizarStatusOrigem(statusOrigemBruto);
+    if (statusOrigem === null) {
+      return requisicaoInvalida(res, 'statusOrigem invalido (Pago, Em atraso, A vencer ou Devolucao)');
+    }
 
-      const origemId = normalizarOrigemId(origemIdBruto);
-      if (origemId === null) return requisicaoInvalida(res, 'origemId muito longo (max 200 caracteres)');
+    // Resolve a empresa SOMENTE dentro da lista da chave.
+    const idsValidos = req.integracaoEmpresaIds.filter((id) => mongoose.isValidObjectId(id));
+    const empresas = idsValidos.length
+      ? await Empresa.find({ _id: { $in: idsValidos } }).select('nome slug').lean()
+      : [];
+    if (empresaInformada) {
+      const { empresa, candidatas } = casarEmpresa(empresas, empresaInformada);
+      if (candidatas?.length) {
+        return res.status(409).json({
+          error: 'empresa_ambigua',
+          candidatas: candidatas.map((e) => ({ id: e._id, nome: e.nome, slug: e.slug }))
+        });
+      }
+      if (empresa) {
+        empresaEscolhida = { id: String(empresa._id), nome: empresa.nome, slug: empresa.slug };
+      } else if (empresaNaLista(empresaInformada, req.integracaoEmpresaIds)) {
+        empresaEscolhida = { id: String(empresaInformada).trim(), nome: '', slug: '' };
+      } else {
+        return res.status(403).json({ error: 'empresa_nao_autorizada' });
+      }
+    } else if (req.integracaoEmpresaIds.length === 1) {
+      const unica = empresas[0];
+      empresaEscolhida = {
+        id: req.integracaoEmpresaIds[0],
+        nome: unica?.nome || '',
+        slug: unica?.slug || ''
+      };
+    } else {
+      return res.status(400).json({
+        error: 'empresa_obrigatoria',
+        mensagem: 'A chave cobre mais de uma empresa; informe empresa (nome, slug ou id).',
+        empresas: empresas.map((e) => ({ id: e._id, nome: e.nome, slug: e.slug }))
+      });
+    }
+
+    await runWithTenant({ empresaId: empresaEscolhida.id }, async () => {
       if (origemId) {
-        const existente = await Lancamento.findOne({ origemId });
+        const existente = await Lancamento.findOne({ empresa: empresaEscolhida.id, origemId });
         if (existente) {
           return res.status(200).json({
             duplicado: true,
             lancamentoId: existente._id,
-            status: existente.status
+            empresaId: existente.empresa,
+            status: existente.status,
+            statusOrigem: existente.statusOrigem || null
           });
         }
       }
       if (fotoHash) {
-        const existente = await Lancamento.findOne({ fotoHash: String(fotoHash) });
+        const existente = await Lancamento.findOne({ empresa: empresaEscolhida.id, fotoHash: String(fotoHash) });
         if (existente) {
           return res.status(200).json({
             duplicado: true,
             lancamentoId: existente._id,
-            status: existente.status
+            empresaId: existente.empresa,
+            status: existente.status,
+            statusOrigem: existente.statusOrigem || null
           });
         }
       }
@@ -256,18 +356,19 @@ router.post('/despesa', async (req, res, next) => {
       if (!obra) {
         return res.status(422).json({
           error: 'aguardando_obra',
-          mensagem: 'Nenhuma obra ativa corresponde ao informado; lancamento nao criado.'
+          mensagem: 'Nenhuma obra ativa corresponde ao informado nesta empresa; lancamento nao criado.'
         });
       }
 
       const lancamento = await Lancamento.create({
-        empresa: req.integracaoEmpresaId,
+        empresa: empresaEscolhida.id,
         tipo: 'pagar',
         descricao: descricaoFinal,
         categoria: categoria || '',
         valor: Number(valor),
         dataVencimento: dataVencimento ? new Date(dataVencimento) : new Date(),
         status: 'pendente',
+        statusOrigem,
         obra: obra._id,
         fornecedor: fornecedor || '',
         placa: placa || '',
@@ -280,27 +381,31 @@ router.post('/despesa', async (req, res, next) => {
 
       return res.status(201).json({
         lancamentoId: lancamento._id,
+        empresa: empresaEscolhida,
         obra: { id: obra._id, codigo: obra.codigo || '', nome: obra.nome },
         valor: lancamento.valor,
         categoria: lancamento.categoria,
-        status: lancamento.status
+        status: lancamento.status,
+        statusOrigem: lancamento.statusOrigem || null
       });
     });
   } catch (err) {
-    // Corrida entre dois envios do mesmo documento: indice unico de fotoHash.
-    if (err?.code === 11000 && (req.body?.fotoHash || req.body?.origemId)) {
+    // Corrida entre dois envios do mesmo documento/linha na mesma empresa.
+    if (err?.code === 11000 && empresaEscolhida && (req.body?.fotoHash || req.body?.origemId)) {
       try {
         const existente = await runWithTenant(
-          { empresaId: req.integracaoEmpresaId },
+          { empresaId: empresaEscolhida.id },
           () => Lancamento.findOne(req.body.origemId
-            ? { origemId: normalizarOrigemId(req.body.origemId) }
-            : { fotoHash: String(req.body.fotoHash) })
+            ? { empresa: empresaEscolhida.id, origemId: normalizarOrigemId(req.body.origemId) }
+            : { empresa: empresaEscolhida.id, fotoHash: String(req.body.fotoHash) })
         );
         if (existente) {
           return res.status(200).json({
             duplicado: true,
             lancamentoId: existente._id,
-            status: existente.status
+            empresaId: existente.empresa,
+            status: existente.status,
+            statusOrigem: existente.statusOrigem || null
           });
         }
       } catch {
@@ -318,17 +423,19 @@ router.get('/despesa/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'lancamento_nao_encontrado' });
     }
     const lancamento = await runWithTenant(
-      { empresaId: req.integracaoEmpresaId },
+      { bypass: true },
       () => Lancamento.findById(req.params.id)
-        .select('empresa status valor categoria dataVencimento origemId fotoHash comprovanteArquivoId aprovacao createdAt updatedAt')
+        .select('empresa status statusOrigem valor categoria dataVencimento origemId fotoHash comprovanteArquivoId aprovacao createdAt updatedAt')
         .lean()
     );
-    if (decidirConsultaLancamento(lancamento, req.integracaoEmpresaId) !== 200) {
+    if (decidirConsultaLancamento(lancamento, req.integracaoEmpresaIds) !== 200) {
       return res.status(404).json({ error: 'lancamento_nao_encontrado' });
     }
     return res.json({
       lancamentoId: lancamento._id,
+      empresaId: lancamento.empresa,
       status: lancamento.status,
+      statusOrigem: lancamento.statusOrigem || null,
       valor: lancamento.valor,
       categoria: lancamento.categoria || '',
       dataVencimento: lancamento.dataVencimento,
@@ -363,10 +470,10 @@ router.post('/despesa/:id/comprovante', uploadComprovante.single('arquivo'), asy
       return res.status(404).json({ error: 'lancamento_nao_encontrado' });
     }
     const resultado = await runWithTenant(
-      { empresaId: req.integracaoEmpresaId },
+      { bypass: true },
       async () => {
         const lancamento = await Lancamento.findById(req.params.id);
-        if (decidirConsultaLancamento(lancamento, req.integracaoEmpresaId) !== 200) return 404;
+        if (decidirConsultaLancamento(lancamento, req.integracaoEmpresaIds) !== 200) return 404;
         if (lancamento.comprovanteArquivoId) return 409;
         const { arquivoId, hashSha256 } = await services.storage.salvar(req.file.buffer, {
           tipo: 'comprovante',
@@ -374,7 +481,7 @@ router.post('/despesa/:id/comprovante', uploadComprovante.single('arquivo'), asy
           obraId: lancamento.obra ? String(lancamento.obra) : undefined,
           nome: sanitizarNomeArquivo(req.file.originalname),
           mimeType: req.file.mimetype,
-          empresa: req.integracaoEmpresaId,
+          empresa: String(lancamento.empresa),
           criadoPor: 'integracao-mimo'
         });
         lancamento.comprovanteArquivoId = String(arquivoId);

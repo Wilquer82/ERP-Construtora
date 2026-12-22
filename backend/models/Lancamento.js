@@ -24,6 +24,9 @@ const lancamentoSchema = new mongoose.Schema({
   placa: String,
   litros: { type: Number, default: 0 },
   origem: String,
+  // Status na fonte (planilha Gestao Sistemico): todos entram pendentes;
+  // na aprovacao, Pago vira pago e Em atraso vira atrasado.
+  statusOrigem: { type: String, enum: ['Pago', 'Em atraso', 'A vencer', 'Devolução'] },
   fotoHash: String,
   // Chave da linha na fonte (ex.: Gestao Sistemico aba:linha): idempotencia
   // mesmo sem comprovante/fotoHash.

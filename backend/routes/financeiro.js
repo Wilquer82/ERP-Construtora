@@ -13,6 +13,15 @@ router.use(protect);
 
 // Aprovacao item a item (proprietario/Wilquer/Esdras via admin), separada da
 // baixa: so pendente transita para aprovado/rejeitado.
+// Status final apos aprovar, conforme o Status da fonte (planilha):
+// Pago -> pago (sem baixa bancaria; baixa/conciliacao segue separada),
+// Em atraso -> atrasado, A vencer/Devolucao/sem origem -> aprovado.
+export function statusFinalAprovacao(lancamento) {
+  if (lancamento?.statusOrigem === 'Pago') return 'pago';
+  if (lancamento?.statusOrigem === 'Em atraso') return 'atrasado';
+  return 'aprovado';
+}
+
 export function decidirTransicaoAprovacao(lancamento, destino) {
   if (!lancamento) return 404;
   if (!['aprovado', 'rejeitado'].includes(destino)) return 400;
@@ -27,7 +36,7 @@ async function transicionarAprovacao(req, res, next, destino) {
     if (destino === 'rejeitado' && !motivo) {
       return requisicaoInvalida(res, 'Motivo da rejeicao e obrigatorio');
     }
-    const atual = await Lancamento.findById(req.params.id).select('status').lean();
+    const atual = await Lancamento.findById(req.params.id).select('status statusOrigem').lean();
     const decisao = decidirTransicaoAprovacao(atual, destino);
     if (decisao === 404) return naoEncontrado(res);
     if (decisao === 409) return res.status(409).json({ error: 'Lancamento nao esta pendente' });
@@ -36,12 +45,14 @@ async function transicionarAprovacao(req, res, next, destino) {
       ? { aprovadoPor: req.user.id, aprovadoEm: agora }
       : { rejeitadoPor: req.user.id, rejeitadoEm: agora, motivoRejeicao: motivo };
     // Update condicional: duas decisoes simultaneas, so a primeira grava.
+    const statusFinal = destino === 'aprovado' ? statusFinalAprovacao(atual) : destino;
     const doc = await Lancamento.findOneAndUpdate(
       { _id: req.params.id, status: 'pendente' },
-      { $set: { status: destino, aprovacao } },
+      { $set: { status: statusFinal, aprovacao } },
       { new: true, runValidators: true }
     );
     if (!doc) return res.status(409).json({ error: 'Lancamento nao esta pendente' });
+    dispararCalculoObra(doc);
     return res.json(doc);
   } catch (err) { return next(err); }
 }

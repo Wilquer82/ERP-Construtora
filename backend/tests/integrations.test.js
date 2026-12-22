@@ -239,3 +239,49 @@ describe('multi-empresa integracao 22/12', () => {
     assert.equal(decidirRespostaMensagem({ empresa: 'e2', status: 'pendente' }, ['e1', 'e2']), 200);
   });
 });
+
+import { EMPRESAS_GRUPO, garantirEmpresasGrupo } from '../routes/integrations.js';
+
+describe('empresas do grupo 22/12', () => {
+  function modeloFake(existentes = []) {
+    const docs = [...existentes];
+    let seq = docs.length;
+    return {
+      docs,
+      findOne: async ({ slug }) => docs.find((d) => d.slug === slug) || null,
+      create: async (dados) => {
+        if (docs.some((d) => d.slug === dados.slug)) {
+          const err = new Error('dup'); err.code = 11000; throw err;
+        }
+        const doc = { _id: `id${++seq}`, ...dados };
+        docs.push(doc);
+        return doc;
+      }
+    };
+  }
+  it('grupo tem as tres empresas do mesmo dono', () => {
+    assert.deepEqual(EMPRESAS_GRUPO.map((e) => e.slug),
+      ['hype-construtora', 'gfa-construtora', 'hype-distribuidora']);
+  });
+  it('cria as que faltam, sem tocar na existente, e retorna as tres', async () => {
+    const hype = { _id: 'h1', nome: 'Hype Construtora Ltda', slug: 'hype-construtora', ativo: true };
+    const modelo = modeloFake([hype]);
+    const resultado = await garantirEmpresasGrupo(modelo);
+    assert.equal(resultado.length, 3);
+    assert.deepEqual(resultado.map((e) => [e.slug, e.criada]), [
+      ['hype-construtora', false], ['gfa-construtora', true], ['hype-distribuidora', true]
+    ]);
+    assert.equal(resultado[0].id, 'h1');
+    assert.equal(modelo.docs[0], hype);
+    assert.ok(resultado.every((e) => e.id && e.nome));
+  });
+  it('idempotente: segunda chamada nao cria nem duplica', async () => {
+    const modelo = modeloFake();
+    const primeira = await garantirEmpresasGrupo(modelo);
+    const segunda = await garantirEmpresasGrupo(modelo);
+    assert.equal(modelo.docs.length, 3);
+    assert.ok(primeira.every((e) => e.criada));
+    assert.ok(segunda.every((e) => !e.criada));
+    assert.deepEqual(segunda.map((e) => e.id), primeira.map((e) => e.id));
+  });
+});

@@ -150,8 +150,50 @@ export function decidirConsultaLancamento(lancamento, empresaIds) {
   return 200;
 }
 
+// Empresas do grupo (mesmo dono). A rota administrativa abaixo garante o
+// cadastro sem shell do Render nem acesso direto ao banco: cria so as que
+// faltarem, sem usuarios/convites, sem apagar/alterar as existentes.
+export const EMPRESAS_GRUPO = [
+  { nome: 'Hype Construtora Ltda', slug: 'hype-construtora' },
+  { nome: 'GFA Construtora Ltda', slug: 'gfa-construtora' },
+  { nome: 'Hype Distribuidora Ltda', slug: 'hype-distribuidora' }
+];
+
+export async function garantirEmpresasGrupo(Modelo = Empresa) {
+  const resultado = [];
+  for (const { nome, slug } of EMPRESAS_GRUPO) {
+    let empresa = await Modelo.findOne({ slug });
+    let criada = false;
+    if (!empresa) {
+      try {
+        empresa = await Modelo.create({ nome, slug, ativo: true });
+        criada = true;
+      } catch (err) {
+        // Corrida entre duas chamadas: slug unico ja criado, relê o existente.
+        if (err?.code !== 11000) throw err;
+        empresa = await Modelo.findOne({ slug });
+        if (!empresa) throw err;
+      }
+    }
+    resultado.push({ id: String(empresa._id), nome: empresa.nome, slug: empresa.slug, criada });
+  }
+  return resultado;
+}
+
 const router = express.Router();
 router.use(autenticarIntegracao);
+
+// POST /api/integrations/mimo/empresas/grupo
+// Idempotente: garante as 3 empresas do grupo e retorna nome/slug/id.
+// 201 se criou alguma, 200 se ja existiam todas.
+router.post('/empresas/grupo', async (req, res, next) => {
+  try {
+    const empresas = await garantirEmpresasGrupo();
+    return res.status(empresas.some((e) => e.criada) ? 201 : 200).json({ empresas });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // Ponte Assistente x Muse do cliente: a tela do Assistente grava a pergunta
 // como pendente (origem 'muse') e a Muse do cliente le e responde por aqui.

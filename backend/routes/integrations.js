@@ -6,6 +6,9 @@ import MensagemAssistente from '../models/MensagemAssistente.js';
 import mongoose from 'mongoose';
 import { runWithTenant } from '../middleware/tenantContext.js';
 import { requisicaoInvalida } from '../utils/respostas.js';
+import multer from 'multer';
+import { services } from '../services/container.js';
+import { sanitizarNomeArquivo } from '../utils/seguranca.js';
 
 // Endpoint dedicado de integracao da Muse do cliente.
 // Autenticacao por chave propria (header X-Api-Key), nunca por sessao de usuario.
@@ -66,6 +69,35 @@ export function autenticarIntegracao(req, res, next) {
   }
   req.integracaoEmpresaId = empresaId;
   return next();
+}
+
+// Chave da linha na fonte: trim, max 200; vazio = ausente; longo = invalido (null).
+export function normalizarOrigemId(valor) {
+  const texto = String(valor ?? '').trim();
+  if (!texto) return undefined;
+  if (texto.length > 200) return null;
+  return texto;
+}
+
+// Comprovante da integracao: so foto/PDF (allowlist extensao+MIME).
+const COMPROVANTES = new Map([
+  ['.pdf', ['application/pdf']],
+  ['.jpg', ['image/jpeg']],
+  ['.jpeg', ['image/jpeg']],
+  ['.png', ['image/png']],
+  ['.webp', ['image/webp']]
+]);
+export function tipoComprovantePermitido(nomeArquivo, mimeType) {
+  const nome = String(nomeArquivo || '').toLowerCase();
+  const ponto = nome.lastIndexOf('.');
+  if (ponto < 0) return false;
+  const mimes = COMPROVANTES.get(nome.slice(ponto));
+  return !!mimes && mimes.includes(String(mimeType || '').toLowerCase());
+}
+
+export function decidirConsultaLancamento(lancamento, empresaId) {
+  if (!lancamento || String(lancamento.empresa) !== String(empresaId)) return 404;
+  return 200;
 }
 
 const router = express.Router();
@@ -179,7 +211,8 @@ router.post('/despesa', async (req, res, next) => {
         placa,
         litros,
         observacao,
-        fotoHash
+        fotoHash,
+        origemId: origemIdBruto
       } = req.body || {};
 
       if (!obraInformada) return requisicaoInvalida(res, 'obra e obrigatoria (codigo ou nome)');
@@ -188,6 +221,18 @@ router.post('/despesa', async (req, res, next) => {
         || [categoria, fornecedor].filter(Boolean).join(' - ').trim();
       if (!descricaoFinal) return requisicaoInvalida(res, 'descricao ou categoria e obrigatoria');
 
+      const origemId = normalizarOrigemId(origemIdBruto);
+      if (origemId === null) return requisicaoInvalida(res, 'origemId muito longo (max 200 caracteres)');
+      if (origemId) {
+        const existente = await Lancamento.findOne({ origemId });
+        if (existente) {
+          return res.status(200).json({
+            duplicado: true,
+            lancamentoId: existente._id,
+            status: existente.status
+          });
+        }
+      }
       if (fotoHash) {
         const existente = await Lancamento.findOne({ fotoHash: String(fotoHash) });
         if (existente) {
@@ -229,7 +274,8 @@ router.post('/despesa', async (req, res, next) => {
         litros: Number(litros) || 0,
         observacoes: observacao || '',
         origem: 'mimo',
-        fotoHash: fotoHash ? String(fotoHash) : undefined
+        fotoHash: fotoHash ? String(fotoHash) : undefined,
+        origemId
       });
 
       return res.status(201).json({
@@ -242,11 +288,13 @@ router.post('/despesa', async (req, res, next) => {
     });
   } catch (err) {
     // Corrida entre dois envios do mesmo documento: indice unico de fotoHash.
-    if (err?.code === 11000 && req.body?.fotoHash) {
+    if (err?.code === 11000 && (req.body?.fotoHash || req.body?.origemId)) {
       try {
         const existente = await runWithTenant(
           { empresaId: req.integracaoEmpresaId },
-          () => Lancamento.findOne({ fotoHash: String(req.body.fotoHash) })
+          () => Lancamento.findOne(req.body.origemId
+            ? { origemId: normalizarOrigemId(req.body.origemId) }
+            : { fotoHash: String(req.body.fotoHash) })
         );
         if (existente) {
           return res.status(200).json({
@@ -259,6 +307,93 @@ router.post('/despesa', async (req, res, next) => {
         // segue para o tratador de erros abaixo
       }
     }
+    return next(err);
+  }
+});
+
+// GET /api/integrations/mimo/despesa/:id — status/desfecho, so empresa da chave.
+router.get('/despesa/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'lancamento_nao_encontrado' });
+    }
+    const lancamento = await runWithTenant(
+      { empresaId: req.integracaoEmpresaId },
+      () => Lancamento.findById(req.params.id)
+        .select('empresa status valor categoria dataVencimento origemId fotoHash comprovanteArquivoId aprovacao createdAt updatedAt')
+        .lean()
+    );
+    if (decidirConsultaLancamento(lancamento, req.integracaoEmpresaId) !== 200) {
+      return res.status(404).json({ error: 'lancamento_nao_encontrado' });
+    }
+    return res.json({
+      lancamentoId: lancamento._id,
+      status: lancamento.status,
+      valor: lancamento.valor,
+      categoria: lancamento.categoria || '',
+      dataVencimento: lancamento.dataVencimento,
+      origemId: lancamento.origemId || null,
+      temComprovante: !!lancamento.comprovanteArquivoId,
+      aprovacao: lancamento.aprovacao || null,
+      createdAt: lancamento.createdAt,
+      updatedAt: lancamento.updatedAt
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+const uploadComprovante = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (tipoComprovantePermitido(file.originalname, file.mimetype)) return cb(null, true);
+    const err = new Error('Comprovante deve ser foto (jpg/png/webp) ou PDF');
+    err.status = 400;
+    return cb(err);
+  }
+});
+
+// POST /api/integrations/mimo/despesa/:id/comprovante (multipart, campo 'arquivo')
+// Anexa foto/PDF ao lancamento da empresa da chave; hash vira fotoHash se vazio.
+router.post('/despesa/:id/comprovante', uploadComprovante.single('arquivo'), async (req, res, next) => {
+  try {
+    if (!req.file) return requisicaoInvalida(res, 'Nenhum arquivo enviado (campo arquivo)');
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ error: 'lancamento_nao_encontrado' });
+    }
+    const resultado = await runWithTenant(
+      { empresaId: req.integracaoEmpresaId },
+      async () => {
+        const lancamento = await Lancamento.findById(req.params.id);
+        if (decidirConsultaLancamento(lancamento, req.integracaoEmpresaId) !== 200) return 404;
+        if (lancamento.comprovanteArquivoId) return 409;
+        const { arquivoId, hashSha256 } = await services.storage.salvar(req.file.buffer, {
+          tipo: 'comprovante',
+          categoria: 'integracao-mimo',
+          obraId: lancamento.obra ? String(lancamento.obra) : undefined,
+          nome: sanitizarNomeArquivo(req.file.originalname),
+          mimeType: req.file.mimetype,
+          empresa: req.integracaoEmpresaId,
+          criadoPor: 'integracao-mimo'
+        });
+        lancamento.comprovanteArquivoId = String(arquivoId);
+        if (!lancamento.fotoHash) lancamento.fotoHash = hashSha256;
+        await lancamento.save();
+        return { arquivoId, hashSha256, status: lancamento.status };
+      }
+    );
+    if (resultado === 404) return res.status(404).json({ error: 'lancamento_nao_encontrado' });
+    if (resultado === 409) return res.status(409).json({ error: 'comprovante_ja_anexado' });
+    return res.status(201).json({
+      lancamentoId: req.params.id,
+      arquivoId: resultado.arquivoId,
+      fotoHash: resultado.hashSha256,
+      tamanho: req.file.size,
+      status: resultado.status
+    });
+  } catch (err) {
+    if (err?.code === 11000) return res.status(409).json({ error: 'comprovante_duplicado' });
     return next(err);
   }
 });

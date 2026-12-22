@@ -8,7 +8,7 @@ const lancamentoSchema = new mongoose.Schema({
   valor: { type: Number, required: true, min: 0.01 },
   dataVencimento: { type: Date, required: true },
   dataPagamento: Date,
-  status: { type: String, enum: ['pendente', 'pago', 'atrasado'], default: 'pendente' },
+  status: { type: String, enum: ['pendente', 'aprovado', 'rejeitado', 'pago', 'atrasado'], default: 'pendente' },
   obra: { type: mongoose.Schema.Types.ObjectId, ref: 'Obra' },
   cliente: { type: mongoose.Schema.Types.ObjectId, ref: 'Cliente' },
   fornecedor: String,
@@ -24,7 +24,20 @@ const lancamentoSchema = new mongoose.Schema({
   placa: String,
   litros: { type: Number, default: 0 },
   origem: String,
-  fotoHash: String
+  fotoHash: String,
+  // Chave da linha na fonte (ex.: Gestao Sistemico aba:linha): idempotencia
+  // mesmo sem comprovante/fotoHash.
+  origemId: String,
+  // Comprovante anexado pela integracao (GridFS via StorageService).
+  comprovanteArquivoId: String,
+  // Auditoria da aprovacao item a item, separada da baixa bancaria.
+  aprovacao: {
+    aprovadoPor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    aprovadoEm: Date,
+    rejeitadoPor: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    rejeitadoEm: Date,
+    motivoRejeicao: String
+  }
 }, { timestamps: true });
 
 lancamentoSchema.index(
@@ -39,6 +52,10 @@ lancamentoSchema.index(
 lancamentoSchema.index(
   { empresa: 1, fotoHash: 1 },
   { unique: true, partialFilterExpression: { fotoHash: { $type: 'string' } } }
+);
+lancamentoSchema.index(
+  { empresa: 1, origemId: 1 },
+  { unique: true, partialFilterExpression: { origemId: { $type: 'string' } } }
 );
 lancamentoSchema.plugin(tenantPlugin);
 

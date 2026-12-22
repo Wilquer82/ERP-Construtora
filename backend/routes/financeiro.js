@@ -11,6 +11,44 @@ import { naoEncontrado, requisicaoInvalida } from '../utils/respostas.js';
 const router = express.Router();
 router.use(protect);
 
+// Aprovacao item a item (proprietario/Wilquer/Esdras via admin), separada da
+// baixa: so pendente transita para aprovado/rejeitado.
+export function decidirTransicaoAprovacao(lancamento, destino) {
+  if (!lancamento) return 404;
+  if (!['aprovado', 'rejeitado'].includes(destino)) return 400;
+  if (lancamento.status !== 'pendente') return 409;
+  return 200;
+}
+
+async function transicionarAprovacao(req, res, next, destino) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return naoEncontrado(res);
+    const motivo = String(req.body?.motivo || '').trim().slice(0, 500);
+    if (destino === 'rejeitado' && !motivo) {
+      return requisicaoInvalida(res, 'Motivo da rejeicao e obrigatorio');
+    }
+    const atual = await Lancamento.findById(req.params.id).select('status').lean();
+    const decisao = decidirTransicaoAprovacao(atual, destino);
+    if (decisao === 404) return naoEncontrado(res);
+    if (decisao === 409) return res.status(409).json({ error: 'Lancamento nao esta pendente' });
+    const agora = new Date();
+    const aprovacao = destino === 'aprovado'
+      ? { aprovadoPor: req.user.id, aprovadoEm: agora }
+      : { rejeitadoPor: req.user.id, rejeitadoEm: agora, motivoRejeicao: motivo };
+    // Update condicional: duas decisoes simultaneas, so a primeira grava.
+    const doc = await Lancamento.findOneAndUpdate(
+      { _id: req.params.id, status: 'pendente' },
+      { $set: { status: destino, aprovacao } },
+      { new: true, runValidators: true }
+    );
+    if (!doc) return res.status(409).json({ error: 'Lancamento nao esta pendente' });
+    return res.json(doc);
+  } catch (err) { return next(err); }
+}
+
+router.post('/:id/aprovar', adminOnly, (req, res, next) => transicionarAprovacao(req, res, next, 'aprovado'));
+router.post('/:id/rejeitar', adminOnly, (req, res, next) => transicionarAprovacao(req, res, next, 'rejeitado'));
+
 function dispararCalculoObra(lancamento) {
   if (lancamento?.obra && lancamento.status === 'pago') {
     setImmediate(async () => {
@@ -90,6 +128,11 @@ router.post('/:id/baixar', adminOnly, async (req, res, next) => {
       if (!lancamento) {
         const error = new Error('Nao encontrado');
         error.status = 404;
+        throw error;
+      }
+      if (lancamento.status === 'rejeitado') {
+        const error = new Error('Lancamento rejeitado nao pode ser baixado');
+        error.status = 409;
         throw error;
       }
       if (lancamento.movimentoBancario) {

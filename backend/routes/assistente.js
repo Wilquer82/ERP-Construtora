@@ -55,6 +55,11 @@ function extrairDemoFlag(instancia) {
 // IA no servidor, quem responde e a Muse do cliente (via integracao),
 // nao o MockAssistente. A mensagem nasce pendente aguardando resposta.
 export function modoPonteAtivo({ provider, apiKey } = {}, env = process.env) {
+  // Flag explicita vence: ASSISTENTE_MODO=ponte mantem a ponte mesmo com
+  // chave OpenAI/Gemini no servidor; =llm desliga. Sem flag, legado.
+  const modo = String(env.ASSISTENTE_MODO || '').trim().toLowerCase();
+  if (modo === 'ponte') return !(provider && apiKey);
+  if (modo === 'llm') return false;
   if (provider && apiKey) return false;
   return !env.OPENAI_API_KEY && !env.GEMINI_API_KEY;
 }
@@ -345,11 +350,13 @@ router.get('/historico', async (req, res, next) => {
 });
 
 router.get('/status', (req, res) => {
-  const provedor = process.env.OPENAI_API_KEY
-    ? 'OpenAI (gpt-4o-mini)'
-    : process.env.GEMINI_API_KEY
-      ? 'Gemini (gemini-1.5-flash)'
-      : 'Muse do cliente (ponte)';
+  const provedor = modoPonteAtivo()
+    ? 'Muse do cliente (ponte)'
+    : process.env.OPENAI_API_KEY
+      ? 'OpenAI (gpt-4o-mini)'
+      : process.env.GEMINI_API_KEY
+        ? 'Gemini (gemini-1.5-flash)'
+        : 'Muse do cliente (ponte)';
   const demo = false;
 
   res.json({

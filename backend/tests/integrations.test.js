@@ -153,3 +153,42 @@ describe('ponte Assistente x Muse do cliente', () => {
     );
   });
 });
+
+import { normalizarOrigemId, tipoComprovantePermitido, decidirConsultaLancamento } from '../routes/integrations.js';
+import { decidirTransicaoAprovacao } from '../routes/financeiro.js';
+import Lancamento from '../models/Lancamento.js';
+
+describe('pacote integracao 22/12', () => {
+  it('origemId normaliza e limita tamanho', () => {
+    assert.equal(normalizarOrigemId('  Movimento_Contas:123 '), 'Movimento_Contas:123');
+    assert.equal(normalizarOrigemId(''), undefined);
+    assert.equal(normalizarOrigemId('x'.repeat(201)), null);
+  });
+  it('comprovante so foto/PDF', () => {
+    assert.equal(tipoComprovantePermitido('nota.pdf', 'application/pdf'), true);
+    assert.equal(tipoComprovantePermitido('foto.jpg', 'image/jpeg'), true);
+    assert.equal(tipoComprovantePermitido('planilha.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), false);
+    assert.equal(tipoComprovantePermitido('foto.jpg', 'application/pdf'), false);
+  });
+  it('consulta lancamento so da empresa da chave', () => {
+    assert.equal(decidirConsultaLancamento(null, 'e1'), 404);
+    assert.equal(decidirConsultaLancamento({ empresa: 'e2' }, 'e1'), 404);
+    assert.equal(decidirConsultaLancamento({ empresa: 'e1' }, 'e1'), 200);
+  });
+  it('aprovacao so a partir de pendente', () => {
+    assert.equal(decidirTransicaoAprovacao({ status: 'pendente' }, 'aprovado'), 200);
+    assert.equal(decidirTransicaoAprovacao({ status: 'pendente' }, 'rejeitado'), 200);
+    assert.equal(decidirTransicaoAprovacao({ status: 'aprovado' }, 'rejeitado'), 409);
+    assert.equal(decidirTransicaoAprovacao({ status: 'pago' }, 'aprovado'), 409);
+    assert.equal(decidirTransicaoAprovacao(null, 'aprovado'), 404);
+  });
+  it('ASSISTENTE_MODO=ponte vence chave no servidor; llm desliga', () => {
+    assert.equal(modoPonteAtivo({}, { ASSISTENTE_MODO: 'ponte', OPENAI_API_KEY: 'x' }), true);
+    assert.equal(modoPonteAtivo({}, { ASSISTENTE_MODO: 'llm' }), false);
+  });
+  it('modelo aceita aprovado/rejeitado, origemId e auditoria', async () => {
+    const doc = new Lancamento({ empresa: '859ee76b83f0dde3c40e7c75', tipo: 'pagar', descricao: 'x', valor: 1, dataVencimento: new Date(), status: 'aprovado', origemId: 'linha-1', aprovacao: { aprovadoEm: new Date() } });
+    await doc.validate();
+    assert.equal(doc.origemId, 'linha-1');
+  });
+});

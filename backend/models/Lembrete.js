@@ -6,13 +6,13 @@ const lembreteSchema = new mongoose.Schema({
   data: { type: Date, required: true, index: true },
   categoria: {
     type: String,
-    enum: ['rh', 'contratos', 'financeiro', 'obras', 'estoque', 'juridico'],
+    enum: ['rh', 'contratos', 'financeiro', 'obras', 'estoque', 'juridico', 'licitacoes'],
     required: true,
     index: true
   },
   prioridade: { type: String, enum: ['atencao', 'critico'], default: 'atencao', index: true },
   referenciaId: mongoose.Schema.Types.ObjectId,
-  referenciaModel: { type: String, enum: ['Lancamento', 'Contrato', 'Colaborador', 'DocumentoColaborador', 'Certidao', 'Documento', 'NotificacaoOficio', 'Obra'] },
+  referenciaModel: { type: String, enum: ['Lancamento', 'Contrato', 'Colaborador', 'DocumentoColaborador', 'Certidao', 'Documento', 'NotificacaoOficio', 'Obra', 'Licitacao'] },
   status: { type: String, enum: ['pendente', 'concluido'], default: 'pendente', index: true },
   responsavel: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   observacoes: String,

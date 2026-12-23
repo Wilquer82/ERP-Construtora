@@ -13,6 +13,7 @@ import Orcamentos from './pages/Orcamentos.jsx';
 import Contratos from './pages/Contratos.jsx';
 import Juridico from './pages/Juridico.jsx';
 import Engenharia from './pages/Engenharia.jsx';
+import Licitacoes from './pages/Licitacoes.jsx';
 import Financeiro from './pages/Financeiro.jsx';
 import Materiais from './pages/Materiais.jsx';
 import Fornecedores from './pages/Fornecedores.jsx';
@@ -63,6 +64,7 @@ export default function App() {
           <Route path="contratos" element={<Contratos />} />
           <Route path="juridico" element={<Juridico />} />
           <Route path="engenharia" element={<Engenharia />} />
+          <Route path="licitacoes" element={<Licitacoes />} />
           <Route path="financeiro" element={<Financeiro />} />
           <Route path="materiais" element={<Materiais />} />
           <Route path="fornecedores" element={<Fornecedores />} />

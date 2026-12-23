@@ -10,6 +10,7 @@ const itens = [
   { to: '/orcamentos', icone: 'orcamento', texto: 'Orçamentos' },
   { to: '/contratos', icone: 'contrato', texto: 'Contratos' },
   { to: '/juridico', icone: 'contrato', texto: 'Jurídico' },
+  { to: '/engenharia', icone: 'obra', texto: 'Engenharia' },
   { to: '/financeiro', icone: 'financeiro', texto: 'Financeiro' },
   { to: '/materiais', icone: 'materiais', texto: 'Materiais / Estoque' },
   { to: '/fornecedores', icone: 'clientes', texto: 'Fornecedores' },

@@ -48,6 +48,7 @@ export default function Login() {
         </form>
         {location.state?.mensagem && <div className="sucesso">{location.state.mensagem}</div>}
         <p className="sub"><Link to="/esqueci-senha">Esqueci minha senha</Link></p>
+        <p className="sub"><a href="/privacidade.html">Política de Privacidade</a> · <a href="/termos.html">Termos de Uso</a></p>
       </div>
     </div>
   );

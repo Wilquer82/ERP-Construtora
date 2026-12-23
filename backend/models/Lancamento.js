@@ -6,6 +6,8 @@ const lancamentoSchema = new mongoose.Schema({
   descricao: { type: String, required: true },
   categoria: String,
   valor: { type: Number, required: true, min: 0.01 },
+  // Dinheiro exato (Fase 5): centavos inteiros sincronizados de valor.
+  valorCentavos: { type: Number, min: 1, index: true },
   dataVencimento: { type: Date, required: true },
   dataPagamento: Date,
   status: { type: String, enum: ['pendente', 'aprovado', 'rejeitado', 'pago', 'atrasado'], default: 'pendente' },
@@ -62,4 +64,5 @@ lancamentoSchema.index(
 );
 lancamentoSchema.plugin(tenantPlugin);
 
+lancamentoSchema.pre('validate', function (next) { if (this.valor != null) this.valorCentavos = Math.round(this.valor * 100); next(); });
 export default mongoose.model('Lancamento', lancamentoSchema);

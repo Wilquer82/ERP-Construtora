@@ -52,6 +52,8 @@ import juridicoRoutes from './routes/juridico.js';
 import engenhariaRoutes from './routes/engenharia.js';
 import licitacoesRoutes from './routes/licitacoes.js';
 import rhRoutes from './routes/rh.js';
+import refinosRoutes from './routes/refinos.js';
+import { iniciarCronAlertas } from './services/cronAlertas.js';
 import mongoose from 'mongoose';
 
 dotenv.config();
@@ -167,6 +169,8 @@ app.use('/api/juridico', juridicoRoutes);
 app.use('/api/engenharia', engenhariaRoutes);
 app.use('/api/licitacoes', licitacoesRoutes);
 app.use('/api/rh', rhRoutes);
+app.use('/api/refinos', refinosRoutes);
+if (process.env.ALERTAS_CRON === '1') iniciarCronAlertas();
 // Integracao dedicada da Muse do cliente (chave propria, sem sessao de usuario)
 const integrationsLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

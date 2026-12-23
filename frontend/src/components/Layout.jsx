@@ -13,6 +13,7 @@ const itens = [
   { to: '/engenharia', icone: 'obra', texto: 'Engenharia' },
   { to: '/licitacoes', icone: 'contrato', texto: 'Licitações' },
   { to: '/rh-completo', icone: 'rh', texto: 'RH completo' },
+  { to: '/refinos', icone: 'rh', texto: 'Busca e permissões' },
   { to: '/financeiro', icone: 'financeiro', texto: 'Financeiro' },
   { to: '/materiais', icone: 'materiais', texto: 'Materiais / Estoque' },
   { to: '/fornecedores', icone: 'clientes', texto: 'Fornecedores' },

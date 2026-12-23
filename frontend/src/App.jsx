@@ -11,6 +11,7 @@ import Clientes from './pages/Clientes.jsx';
 import Obras from './pages/Obras.jsx';
 import Orcamentos from './pages/Orcamentos.jsx';
 import Contratos from './pages/Contratos.jsx';
+import Juridico from './pages/Juridico.jsx';
 import Financeiro from './pages/Financeiro.jsx';
 import Materiais from './pages/Materiais.jsx';
 import Fornecedores from './pages/Fornecedores.jsx';
@@ -59,6 +60,7 @@ export default function App() {
           <Route path="obras" element={<Obras />} />
           <Route path="orcamentos" element={<Orcamentos />} />
           <Route path="contratos" element={<Contratos />} />
+          <Route path="juridico" element={<Juridico />} />
           <Route path="financeiro" element={<Financeiro />} />
           <Route path="materiais" element={<Materiais />} />
           <Route path="fornecedores" element={<Fornecedores />} />

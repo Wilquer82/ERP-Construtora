@@ -48,6 +48,7 @@ import interacaoIARoutes from './routes/interacaoIA.js';
 import arquivoDocumentoRoutes from './routes/arquivoDocumento.js';
 import whatsappRoutes from './routes/whatsapp.js';
 import integrationsRoutes from './routes/integrations.js';
+import juridicoRoutes from './routes/juridico.js';
 import mongoose from 'mongoose';
 
 dotenv.config();
@@ -159,6 +160,7 @@ app.use('/api/usuario-whatsapp', usuarioWhatsAppRoutes);
 app.use('/api/interacao-ia', interacaoIARoutes);
 app.use('/api/arquivos-documentos', arquivoDocumentoRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/juridico', juridicoRoutes);
 // Integracao dedicada da Muse do cliente (chave propria, sem sessao de usuario)
 const integrationsLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

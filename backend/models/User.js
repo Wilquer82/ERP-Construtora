@@ -20,6 +20,7 @@ const userSchema = new mongoose.Schema({
     validate: { validator: (value) => !passwordError(value), message: 'Senha fraca' }
   },
   role: { type: String, enum: ['admin', 'usuario'], default: 'usuario' },
+  permissoes: [{ type: String, trim: true }],
   ativo: { type: Boolean, default: true },
   superAdmin: { type: Boolean, default: false },
   trocarSenha: { type: Boolean, default: false },

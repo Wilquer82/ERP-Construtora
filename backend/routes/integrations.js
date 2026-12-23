@@ -156,7 +156,8 @@ export function decidirConsultaLancamento(lancamento, empresaIds) {
 export const EMPRESAS_GRUPO = [
   { nome: 'Hype Construtora Ltda', slug: 'hype-construtora' },
   { nome: 'GFA Construtora Ltda', slug: 'gfa-construtora' },
-  { nome: 'Hype Distribuidora Ltda', slug: 'hype-distribuidora' }
+  { nome: 'Hype Distribuidora Ltda', slug: 'hype-distribuidora' },
+  { nome: 'BRASFER', slug: 'brasfer' }
 ];
 
 export async function garantirEmpresasGrupo(Modelo = Empresa) {
@@ -184,7 +185,7 @@ const router = express.Router();
 router.use(autenticarIntegracao);
 
 // POST /api/integrations/mimo/empresas/grupo
-// Idempotente: garante as 3 empresas do grupo e retorna nome/slug/id.
+// Idempotente: garante as 4 empresas do grupo e retorna nome/slug/id.
 // 201 se criou alguma, 200 se ja existiam todas.
 router.post('/empresas/grupo', async (req, res, next) => {
   try {

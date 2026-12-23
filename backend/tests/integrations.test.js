@@ -242,7 +242,7 @@ describe('multi-empresa integracao 22/12', () => {
 
 import { EMPRESAS_GRUPO, garantirEmpresasGrupo } from '../routes/integrations.js';
 
-describe('empresas do grupo 22/12', () => {
+describe('empresas do grupo 22-23/12', () => {
   function modeloFake(existentes = []) {
     const docs = [...existentes];
     let seq = docs.length;
@@ -259,17 +259,17 @@ describe('empresas do grupo 22/12', () => {
       }
     };
   }
-  it('grupo tem as tres empresas do mesmo dono', () => {
+  it('grupo tem as quatro empresas do mesmo dono', () => {
     assert.deepEqual(EMPRESAS_GRUPO.map((e) => e.slug),
-      ['hype-construtora', 'gfa-construtora', 'hype-distribuidora']);
+      ['hype-construtora', 'gfa-construtora', 'hype-distribuidora', 'brasfer']);
   });
-  it('cria as que faltam, sem tocar na existente, e retorna as tres', async () => {
+  it('cria as que faltam, sem tocar na existente, e retorna as quatro', async () => {
     const hype = { _id: 'h1', nome: 'Hype Construtora Ltda', slug: 'hype-construtora', ativo: true };
     const modelo = modeloFake([hype]);
     const resultado = await garantirEmpresasGrupo(modelo);
-    assert.equal(resultado.length, 3);
+    assert.equal(resultado.length, 4);
     assert.deepEqual(resultado.map((e) => [e.slug, e.criada]), [
-      ['hype-construtora', false], ['gfa-construtora', true], ['hype-distribuidora', true]
+      ['hype-construtora', false], ['gfa-construtora', true], ['hype-distribuidora', true], ['brasfer', true]
     ]);
     assert.equal(resultado[0].id, 'h1');
     assert.equal(modelo.docs[0], hype);
@@ -279,7 +279,7 @@ describe('empresas do grupo 22/12', () => {
     const modelo = modeloFake();
     const primeira = await garantirEmpresasGrupo(modelo);
     const segunda = await garantirEmpresasGrupo(modelo);
-    assert.equal(modelo.docs.length, 3);
+    assert.equal(modelo.docs.length, 4);
     assert.ok(primeira.every((e) => e.criada));
     assert.ok(segunda.every((e) => !e.criada));
     assert.deepEqual(segunda.map((e) => e.id), primeira.map((e) => e.id));

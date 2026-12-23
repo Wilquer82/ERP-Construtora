@@ -12,6 +12,7 @@ const itens = [
   { to: '/juridico', icone: 'contrato', texto: 'Jurídico' },
   { to: '/engenharia', icone: 'obra', texto: 'Engenharia' },
   { to: '/licitacoes', icone: 'contrato', texto: 'Licitações' },
+  { to: '/rh-completo', icone: 'rh', texto: 'RH completo' },
   { to: '/financeiro', icone: 'financeiro', texto: 'Financeiro' },
   { to: '/materiais', icone: 'materiais', texto: 'Materiais / Estoque' },
   { to: '/fornecedores', icone: 'clientes', texto: 'Fornecedores' },
@@ -31,7 +32,7 @@ const grupos = [
   { titulo: 'Obras e contratos', rotas: ['/obras', '/dashboard/obras-pendentes', '/clientes', '/orcamentos', '/contratos', '/juridico', '/engenharia', '/licitacoes'] },
   { titulo: 'Financeiro', rotas: ['/financeiro', '/recebiveis-obra', '/reembolsos', '/cheques', '/acordos'] },
   { titulo: 'Suprimentos', rotas: ['/materiais', '/compras', '/fornecedores'] },
-  { titulo: 'Pessoas e equipes', rotas: ['/rh', '/empreiteiros', '/contratos-empreiteiro'] },
+  { titulo: 'Pessoas e equipes', rotas: ['/rh', '/rh-completo', '/empreiteiros', '/contratos-empreiteiro'] },
   { titulo: 'Administração', rotas: ['/usuarios'] }
 ];
 
